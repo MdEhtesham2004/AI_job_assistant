@@ -9,6 +9,7 @@ export const resumesApi = {
   },
   version: (id) => api.get(`/resumes/versions/${id}`),
   activate: (id) => api.post(`/resumes/versions/${id}/activate`),
+  remove: (id) => api.delete(`/resumes/versions/${id}`),
   parse: (id) => api.post(`/resumes/versions/${id}/parse`),
   ats: (id) => api.post(`/resumes/versions/${id}/ats`),
   improve: (id) => api.post(`/resumes/versions/${id}/improve`),

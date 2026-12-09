@@ -56,6 +56,18 @@ export function useActivateVersion() {
   })
 }
 
+export function useDeleteVersion() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: resumesApi.remove,
+    onSuccess: () => {
+      toast.success('Resume version deleted.')
+      queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all() })
+    },
+    onError: (error) => toast.error(error.message),
+  })
+}
+
 /**
  * One AI action on a version (ATS, improve, LinkedIn). Follows its task — the one just
  * started, or one already running when the page opened — and refreshes resumes when done.
