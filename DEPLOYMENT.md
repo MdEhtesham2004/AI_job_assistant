@@ -25,16 +25,22 @@ Check: `http://<server>/` shows the sign-in page, `http://<server>/api/v1/health
 
 1. Set `SERVER_NAME=jobs.example.com` and `PUBLIC_URL`, `CORS_ORIGINS`, `FRONTEND_URL`,
    `GOOGLE_REDIRECT_URI` to the `https://` address in `.env.prod`.
-2. Get the first certificate while the HTTP stack is running (the web server already serves
-   `/.well-known/acme-challenge/`):
+2. Get the first certificate with port 80 free (stop the HTTP stack first if it runs:
+   `docker compose -f docker-compose.prod.yml --env-file .env.prod stop web`). The HTTP-only
+   `web` service does not mount the certbot webroot, so `--webroot` cannot be used here:
    ```bash
-   docker run --rm -v /etc/letsencrypt:/etc/letsencrypt \
-     -v ai-job-platform-prod_certbot_www:/var/www/certbot certbot/certbot certonly \
-     --webroot -w /var/www/certbot -d jobs.example.com --email you@example.com --agree-tos -n
+   docker run --rm -p 80:80 -v /etc/letsencrypt:/etc/letsencrypt certbot/certbot certonly \
+     --standalone -d jobs.example.com --email you@example.com --agree-tos -n
    ```
-3. Switch to HTTPS (port 80 then only redirects; `certbot` renews automatically):
+3. Switch to HTTPS (port 80 then only redirects; the `certbot` service renews automatically
+   through the webroot that the HTTPS `web` mounts):
    ```bash
    docker compose -f docker-compose.prod.yml -f docker-compose.https.yml --env-file .env.prod up -d
+   ```
+4. Once, check that renewal works:
+   ```bash
+   docker compose -f docker-compose.prod.yml -f docker-compose.https.yml --env-file .env.prod \
+     exec certbot certbot renew --webroot -w /var/www/certbot --dry-run
    ```
 
 Security headers (HSTS, CSP for the API, nosniff, frame-deny), the API rate limit
