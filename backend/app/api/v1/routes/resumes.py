@@ -116,6 +116,17 @@ async def activate(
     await service(request, db, user).activate(version_id)
 
 
+@router.delete(
+    "/versions/{version_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a version (not the active one while others exist)",
+)
+async def delete_version(
+    version_id: uuid.UUID, request: Request, db: DbSession, user: ApprovedUser
+) -> None:
+    await service(request, db, user).delete(version_id)
+
+
 def _action(path: str, task_type: str, summary: str) -> None:
     async def start(
         version_id: uuid.UUID, request: Request, db: DbSession, user: ApprovedUser

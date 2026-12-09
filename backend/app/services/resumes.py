@@ -1,6 +1,6 @@
 """Resumes (Phase 7): upload → validate → store → extract text → parse in the background.
 
-A new upload is always a new version; nothing is deleted. AI work (parse, ATS analysis,
+A new upload is always a new version; the user can delete versions. AI work (parse, ATS analysis,
 improved resume, LinkedIn summary) runs as background tasks on one resume version.
 """
 
@@ -10,12 +10,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import PurePath
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.errors import ConflictError, NotFoundError, ValidationAppError
 from app.integrations.storage import Storage, make_key
+from app.models.documents import CoverLetter
 from app.models.enums import ParseStatus, ResumeKind
+from app.models.outreach import EmailAttachment
 from app.models.resumes import Resume, ResumeAtsReport, ResumeVersion
 from app.models.system import Task
 from app.repositories.resumes import (
@@ -138,6 +141,41 @@ class ResumeService:
         resume.active_version_id = version.id
         await self.session.commit()
         return version
+
+    async def delete(self, version_id: uuid.UUID) -> None:
+        """Delete a version, its ATS reports and match scores (database cascade) and its file."""
+        version = await self.get_version(version_id)
+        resume = await self.resumes.get(version.resume_id)
+        others = [v for v in await self.versions.for_resume(version.resume_id) if v != version]
+        if resume is not None and resume.active_version_id == version.id and others:
+            raise ConflictError(
+                "Make another version active before deleting this one.",
+                code="RESUME_VERSION_ACTIVE",
+            )
+        letters = await self.session.scalar(
+            select(func.count())
+            .select_from(CoverLetter)
+            .where(CoverLetter.user_id == self.user_id, CoverLetter.resume_version_id == version.id)
+        )
+        if letters:
+            raise ConflictError(
+                f"This version was used for {letters} cover letter(s), so it is kept.",
+                code="RESUME_VERSION_IN_USE",
+            )
+        # Emails attach the same stored file: keep it while one of them still points to it.
+        attached = await self.session.scalar(
+            select(EmailAttachment.id)
+            .where(
+                EmailAttachment.user_id == self.user_id,
+                EmailAttachment.file_key == version.file_key,
+            )
+            .limit(1)
+        )
+        file_key = version.file_key
+        await self.session.delete(version)
+        await self.session.commit()
+        if attached is None:
+            await self.storage.delete(file_key)
 
     async def start(self, version_id: uuid.UUID, task_type: str) -> Task:
         """Start an AI action on a version. Re-clicking while it runs returns the same task."""

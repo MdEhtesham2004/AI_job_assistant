@@ -40,6 +40,10 @@ def strict_schema(model: type[BaseModel]) -> dict[str, Any]:
 
     def tighten(node: Any) -> None:
         if isinstance(node, dict):
+            if "$ref" in node:  # OpenAI rejects a $ref with siblings such as "description"
+                ref = node["$ref"]
+                node.clear()
+                node["$ref"] = ref
             if node.get("type") == "object" and "properties" in node:
                 node["additionalProperties"] = False
                 node["required"] = list(node["properties"])
@@ -96,7 +100,7 @@ class AiClient:
             usage = body.get("usage") or {}
             input_tokens += int(usage.get("prompt_tokens") or 0)
             output_tokens += int(usage.get("completion_tokens") or 0)
-            cost += Decimal(str(usage.get("cost") or 0))
+            cost += self._cost(usage)
             content = _message_content(body)
             try:
                 data = output.model_validate_json(_strip_fences(content))
@@ -132,6 +136,16 @@ class AiClient:
             cached=False,
         )
 
+    def _cost(self, usage: dict[str, Any]) -> Decimal:
+        # OpenAI reports no cost, so it is computed: otherwise budgets would never be reached.
+        # shortcut: one price for every model, add a price table when tasks use several models.
+        if not self.settings.ai_is_openai:
+            return Decimal(str(usage.get("cost") or 0))
+        return (
+            int(usage.get("prompt_tokens") or 0) * self.settings.ai_input_usd_per_million
+            + int(usage.get("completion_tokens") or 0) * self.settings.ai_output_usd_per_million
+        ) / 1_000_000
+
     async def _post(
         self,
         model: str,
@@ -141,25 +155,31 @@ class AiClient:
         *,
         max_tokens: int | None = None,
     ) -> dict[str, Any]:
+        # A model stuck in a loop must not generate forever; small tasks get a lower cap.
+        output_cap = min(
+            max_tokens or self.settings.ai_max_output_tokens,
+            self.settings.ai_max_output_tokens,
+        )
         payload: dict[str, Any] = {
             "model": model,
             "messages": messages,
-            "temperature": 0.2,
-            # A model stuck in a loop must not generate forever; small tasks get a lower cap.
-            "max_tokens": min(
-                max_tokens or self.settings.ai_max_output_tokens,
-                self.settings.ai_max_output_tokens,
-            ),
             "response_format": {
                 "type": "json_schema",
                 "json_schema": {"name": name, "strict": True, "schema": schema},
             },
-            "usage": {"include": True},  # OpenRouter: report the real cost
         }
-        if self.settings.ai_reasoning_effort:
-            payload["reasoning"] = {"effort": self.settings.ai_reasoning_effort}
-        if self.settings.ai_provider_sort:
-            payload["provider"] = {"sort": self.settings.ai_provider_sort}
+        if self.settings.ai_is_openai:  # it rejects OpenRouter's own fields
+            payload["max_completion_tokens"] = output_cap
+            if self.settings.ai_reasoning_effort:
+                payload["reasoning_effort"] = self.settings.ai_reasoning_effort
+        else:
+            payload["temperature"] = 0.2
+            payload["max_tokens"] = output_cap
+            payload["usage"] = {"include": True}  # OpenRouter: report the real cost
+            if self.settings.ai_reasoning_effort:
+                payload["reasoning"] = {"effort": self.settings.ai_reasoning_effort}
+            if self.settings.ai_provider_sort:
+                payload["provider"] = {"sort": self.settings.ai_provider_sort}
         headers = {
             "Authorization": f"Bearer {self.settings.ai_api_key}",
             "X-Title": self.settings.app_name,
