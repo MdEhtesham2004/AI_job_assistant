@@ -1,19 +1,23 @@
-import { ChevronRight, FileText } from 'lucide-react'
+import { ChevronRight, FileText, Trash2 } from 'lucide-react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 
 import { PageHeader } from '@/components/common/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { ConfirmDialog } from '@/features/admin/components/ActionDialogs'
 import { KIND_LABELS } from '@/features/resumes/api'
 import { ParseStatusBadge, ScoreBadge } from '@/features/resumes/components/ParseStatusBadge'
 import { ResumeUploader } from '@/features/resumes/components/ResumeUploader'
-import { useActivateVersion, useResumes } from '@/features/resumes/hooks'
+import { useActivateVersion, useDeleteVersion, useResumes } from '@/features/resumes/hooks'
 import { formatBytes, formatDateTime } from '@/lib/format'
 
 export default function ResumesPage() {
   const resumes = useResumes()
   const activate = useActivateVersion()
+  const remove = useDeleteVersion()
+  const [toDelete, setToDelete] = useState(null)
   const versions = resumes.data?.versions ?? []
 
   return (
@@ -89,11 +93,33 @@ export default function ResumesPage() {
                   Open
                   <ChevronRight className="size-4" aria-hidden="true" />
                 </Link>
+                {/* The active version can only go when it is the last one. */}
+                {(!version.is_active || versions.length === 1) && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Delete version ${version.version_no}`}
+                    onClick={() => setToDelete(version)}
+                  >
+                    <Trash2 className="size-4" aria-hidden="true" />
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        title={`Delete version ${toDelete?.version_no}?`}
+        description="The file, its ATS report and the job match scores made with it are removed. This cannot be undone."
+        confirmLabel="Delete"
+        danger
+        busy={remove.isPending}
+        onConfirm={() => remove.mutate(toDelete.id, { onSettled: () => setToDelete(null) })}
+        onClose={() => setToDelete(null)}
+      />
     </>
   )
 }

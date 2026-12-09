@@ -41,6 +41,25 @@ describe('ResumesPage', () => {
     )
   })
 
+  it('deletes an inactive version after confirming, but offers no delete for the active one', async () => {
+    const fetchMock = mockApi({
+      'GET /resumes': OVERVIEW,
+      'DELETE /resumes/versions/v2': () => new Response(null, { status: 204 }),
+    })
+    renderWithProviders(<ResumesPage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete version 2' }))
+    expect(screen.queryByRole('button', { name: 'Delete version 1' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await vi.waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) => String(url).endsWith('/versions/v2') && init?.method === 'DELETE',
+        ),
+      ).toBe(true),
+    )
+  })
+
   it('rejects other file types before uploading', async () => {
     const fetchMock = mockApi({ 'GET /resumes': { ...OVERVIEW, versions: [] } })
     renderWithProviders(<ResumesPage />)
