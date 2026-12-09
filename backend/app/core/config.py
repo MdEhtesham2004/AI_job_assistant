@@ -1,3 +1,4 @@
+from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 
@@ -73,6 +74,9 @@ class Settings(BaseSettings):
     # OpenRouter provider routing. "throughput" avoids slow hosts that loop on strict JSON
     # (measured in Phase 7: cheapest-first routing sometimes took > 90 s per call).
     ai_provider_sort: Literal["price", "throughput", "latency"] | None = "throughput"
+    # Used only with OpenAI (OpenRouter reports real costs). gpt-6-luna; cache-write input price.
+    ai_input_usd_per_million: Decimal = Decimal("0.125")
+    ai_output_usd_per_million: Decimal = Decimal("0.5")
     ai_cache_ttl_seconds: int = 7 * 24 * 3600
 
     # --- Resumes (Phase 7) ---
@@ -208,6 +212,10 @@ class Settings(BaseSettings):
     @property
     def ai_configured(self) -> bool:
         return bool(self.ai_api_key)
+
+    @property
+    def ai_is_openai(self) -> bool:
+        return self.ai_base_url.startswith("https://api.openai.com/")
 
     @property
     def refresh_cookie_secure(self) -> bool:

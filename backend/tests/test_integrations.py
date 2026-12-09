@@ -15,6 +15,7 @@ from app.core.errors import ExternalServiceError
 from app.integrations.ai import AiClient, strict_schema
 from app.integrations.gotenberg import GotenbergClient
 from app.integrations.storage import LocalStorage, make_key
+from app.prompts.resumes import AtsAnalysis
 from tests.fakes import FAKE_PDF, chat_response
 
 # ---------- storage ----------
@@ -121,6 +122,34 @@ async def test_ai_client_returns_validated_output_with_usage(settings: Settings)
     assert sent["reasoning"] == {"effort": "low"}
     assert sent["provider"] == {"sort": "throughput"}
     assert route.calls.last.request.headers["Authorization"] == "Bearer test-ai-key"
+
+
+def test_strict_schema_refs_have_no_siblings() -> None:
+    schema = strict_schema(AtsAnalysis)
+
+    assert list(schema["properties"]["section_scores"]) == ["$ref"]
+
+
+@respx.mock
+async def test_ai_client_on_openai_sends_its_fields_and_computes_the_cost(
+    settings: Settings,
+) -> None:
+    route = respx.post("https://api.openai.com/v1/chat/completions").mock(
+        return_value=chat_response(
+            {"ok": True, "message": "hi"}, prompt_tokens=1_000_000, completion_tokens=2_000_000
+        )
+    )
+    openai = settings.model_copy(update={"ai_base_url": "https://api.openai.com/v1"})
+
+    result = await AiClient(openai).complete_json(messages=MESSAGES, output=Answer)
+
+    assert result.cost_usd == (
+        openai.ai_input_usd_per_million + 2 * openai.ai_output_usd_per_million
+    )
+    sent = json.loads(route.calls.last.request.content)
+    assert sent["max_completion_tokens"] == openai.ai_max_output_tokens
+    assert sent["reasoning_effort"] == "low"
+    assert not {"max_tokens", "temperature", "usage", "reasoning", "provider"} & set(sent)
 
 
 @respx.mock

@@ -207,6 +207,51 @@ def test_version_detail_offers_the_original_file(
     assert download.content == make_pdf()
 
 
+def test_versions_can_be_deleted_but_not_the_active_one_while_others_exist(
+    app: FastAPI, client: TestClient, migrated_database: str
+) -> None:
+    _, user = make_user(client, migrated_database, "a@example.com")
+    first = _upload_pdf(client, user)["version"]
+    second = _upload_pdf(client, user)["version"]
+
+    blocked = client.delete(f"{API}/versions/{first['id']}", headers=user)
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["code"] == "RESUME_VERSION_ACTIVE"
+
+    file_key = db(
+        migrated_database, "SELECT file_key FROM resume_versions WHERE id = :i", i=second["id"]
+    )[0][0]
+    assert client.delete(f"{API}/versions/{second['id']}", headers=user).status_code == 204
+    assert file_key not in asyncio.run(app.state.storage.list_prefix(file_key.rsplit("/", 1)[0]))
+    # The last version can go too; the next upload becomes active again.
+    assert client.delete(f"{API}/versions/{first['id']}", headers=user).status_code == 204
+    overview = client.get(API, headers=user).json()
+    assert (overview["versions"], overview["active_version_id"]) == ([], None)
+    assert _upload_pdf(client, user)["version"]["is_active"] is True
+
+
+def test_a_version_used_by_a_cover_letter_is_kept(
+    client: TestClient, migrated_database: str
+) -> None:
+    user_id, user = make_user(client, migrated_database, "a@example.com")
+    version_id = _upload_pdf(client, user)["version"]["id"]
+    db(
+        migrated_database,
+        "WITH j AS (INSERT INTO jobs (id, source, external_id, title, company,"
+        " description_quality, dedupe_hash) VALUES (gen_random_uuid(), 'jsearch', 'x', 'Dev',"
+        " 'Acme', 'complete', 'h') RETURNING id)"
+        " INSERT INTO cover_letters (id, user_id, job_id, resume_version_id, content_md, model,"
+        " prompt_version) SELECT gen_random_uuid(), :u, j.id, :v, 'Dear', 'm', 'p' FROM j",
+        u=user_id,
+        v=version_id,
+    )
+
+    response = client.delete(f"{API}/versions/{version_id}", headers=user)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "RESUME_VERSION_IN_USE"
+
+
 def test_resumes_are_private(client: TestClient, migrated_database: str) -> None:
     _, alice = make_user(client, migrated_database, "alice@example.com")
     _, bob = make_user(client, migrated_database, "bob@example.com")
@@ -216,6 +261,7 @@ def test_resumes_are_private(client: TestClient, migrated_database: str) -> None
     assert client.get(f"{API}/versions/{version_id}", headers=bob).status_code == 404
     assert client.post(f"{API}/versions/{version_id}/activate", headers=bob).status_code == 404
     assert client.post(f"{API}/versions/{version_id}/ats", headers=bob).status_code == 404
+    assert client.delete(f"{API}/versions/{version_id}", headers=bob).status_code == 404
 
 
 def test_pending_accounts_cannot_upload(client: TestClient, migrated_database: str) -> None:
