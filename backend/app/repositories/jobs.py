@@ -14,6 +14,8 @@ from app.repositories.base import BaseRepository, OwnedRepository
 
 # "Inbox" view: everything the user has not put away.
 OPEN_STATES = (UserJobState.NEW, UserJobState.SAVED, UserJobState.ANALYZED)
+# The "Hidden" list: skipped jobs and older archived ones (Phase 22 merged the two).
+HIDDEN_STATES = (UserJobState.SKIPPED, UserJobState.ARCHIVED)
 
 
 class JobRepository(BaseRepository[Job]):
@@ -65,7 +67,7 @@ class JobRepository(BaseRepository[Job]):
 
 @dataclass(frozen=True)
 class JobFilters:
-    state: UserJobState | None = None  # None → open states (new, saved, analyzed)
+    state: UserJobState | None = None  # None → open states; skipped → skipped + archived
     source: JobSource | None = None
     posted_within_days: int | None = None
     q: str | None = None
@@ -116,6 +118,8 @@ class UserJobRepository(OwnedRepository[UserJob]):
             query = query.where(JobAnalysis.id.is_(None))
         if filters.state is None:
             query = query.where(UserJob.state.in_(OPEN_STATES))
+        elif filters.state is UserJobState.SKIPPED:
+            query = query.where(UserJob.state.in_(HIDDEN_STATES))
         else:
             query = query.where(UserJob.state == filters.state)
         if filters.source:

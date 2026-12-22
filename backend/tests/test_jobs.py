@@ -194,9 +194,11 @@ def test_filters_and_sorting(
         make_job(1, company="Zeta", location="Pune, IN", city="Pune"),
         make_job(2, company="Alpha", is_remote=True),
         make_job(10, company="Beta", title="Flutter Developer"),
+        make_job(11, company="Gamma"),
     ]
     run = _search_and_run(app, client, settings, tmp_path, user, FakeJobSource(jobs))
     ids = {job["company"]: job["id"] for job in run["jobs"]}
+    client.patch(f"{API}/{ids['Gamma']}", json={"state": "archived"}, headers=user)
 
     def companies(query: str = "") -> list[str]:
         body = client.get(f"{API}?{query}", headers=user).json()
@@ -213,7 +215,7 @@ def test_filters_and_sorting(
     client.patch(f"{API}/{ids['Zeta']}", json={"state": "skipped"}, headers=user)
     client.patch(f"{API}/{ids['Alpha']}", json={"state": "saved"}, headers=user)
     assert companies() == ["Alpha", "Beta"]  # skipped jobs leave the main list
-    assert companies("state=skipped") == ["Zeta"]
+    assert companies("state=skipped") == ["Zeta", "Gamma"]  # "Hidden": archived ones too
     assert companies("state=saved") == ["Alpha"]
     counts = client.get(f"{API}/counts", headers=user).json()
     assert (counts["new"], counts["saved"], counts["skipped"]) == (1, 1, 1)
