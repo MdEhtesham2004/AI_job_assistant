@@ -1,6 +1,7 @@
 """Task runner: status, progress, retries, results, notifications, AI usage records."""
 
 import uuid
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from app.db.session import create_session_factory
 from app.models.accounts import User, UserSettings
 from app.models.enums import TaskStatus
 from app.models.system import AiCall, Notification, Task
-from app.workers.runner import Outcome, run_task
+from app.workers.runner import STUCK_AFTER, Outcome, fail_stuck_tasks, run_task
 from tests.fakes import FAKE_PDF, FakeGotenberg, chat_response, fake_services
 
 
@@ -165,3 +166,30 @@ async def test_ai_budget_stops_calls(
     assert outcome is Outcome.FAILED
     await session.refresh(task)
     assert "budget" in task.error
+
+
+async def test_stuck_tasks_are_failed_and_never_run_late(
+    session: AsyncSession, engine: AsyncEngine, settings: Settings, tmp_path: Path
+) -> None:
+    """A task whose Celery message was lost must not block the outbox/digest/pipeline."""
+    user, stuck = await _user_with_task(session, "test_pdf")
+    fresh = Task(user_id=user.id, type="test_pdf")
+    session.add(fresh)
+    await session.commit()
+    now = datetime.now(UTC)
+    stuck.updated_at = now - STUCK_AFTER - timedelta(minutes=1)
+    await session.commit()
+
+    assert await fail_stuck_tasks(session, now) == 1
+
+    await session.refresh(stuck)
+    await session.refresh(fresh)
+    assert stuck.status is TaskStatus.FAILED
+    assert fresh.status is TaskStatus.QUEUED
+    notification = await session.scalar(select(Notification).where(Notification.user_id == user.id))
+    assert notification is not None
+    assert notification.title == "Test PDF failed"
+    # The lost message turning up later does not run the closed task.
+    services = fake_services(settings, tmp_path)
+    assert await _run(stuck, settings, engine, services) is Outcome.SKIPPED
+    assert services.gotenberg.rendered == []

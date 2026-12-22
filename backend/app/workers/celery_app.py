@@ -36,8 +36,7 @@ celery_app.conf.update(
             "schedule": 60.0,
             "options": {"queue": "email", "expires": 55},
         },
-        # Phase 13: replies / bounces / follow-ups / no-response. (Automation has no
-        # schedule: it runs only when the user clicks "Automate" — admin decision.)
+        # Phase 13: replies / bounces / follow-ups / no-response.
         "replies-poll": {
             "task": "tasks.poll_replies",
             "schedule": 300.0,
@@ -60,6 +59,12 @@ celery_app.conf.update(
             "task": "tasks.dispatch_automations",
             "schedule": 900.0,
             "options": {"queue": "default", "expires": 880},
+        },
+        # Tasks whose message or worker was lost: fail them so nothing waits on them.
+        "stuck-tasks": {
+            "task": "tasks.fail_stuck_tasks",
+            "schedule": 300.0,
+            "options": {"queue": "default", "expires": 290},
         },
     },
 )

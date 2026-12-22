@@ -252,3 +252,28 @@ def test_linkedin_posts_are_capped_per_fetch_and_by_the_monthly_posts_left(
     )
     assert too_many.status_code == 422
     assert too_many.json()["error"]["code"] == "TOO_MANY_POSTS"
+
+
+def test_provider_lock_outlives_the_slowest_apify_call(
+    client: TestClient, migrated_database: str, settings: Settings
+) -> None:
+    """A worker waiting on the same query must not give up (and pay again) while the
+    first worker's Apify call can still be running."""
+    user_id, _ = make_user(client, migrated_database, "alice@example.com")
+    redis = FakeRedis(decode_responses=True)
+    seen: list[int] = []
+
+    class LockWatchingPosts(CountingPosts):
+        async def search(self, query: str, *, max_posts: int, posted_limit: str):  # type: ignore[no-untyped-def]
+            seen.extend([await redis.ttl(key) for key in await redis.keys("provider-lock:*")])
+            return await super().search(query, max_posts=max_posts, posted_limit=posted_limit)
+
+    _meter_run(
+        settings,
+        user_id,
+        lambda session: Meter(session, settings, redis, uuid.UUID(user_id)).linkedin(
+            LockWatchingPosts(), "python", max_posts=10, posted_limit="week"
+        ),
+    )
+    assert len(seen) == 1
+    assert seen[0] > settings.apify_timeout_seconds

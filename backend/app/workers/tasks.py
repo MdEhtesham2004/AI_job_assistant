@@ -9,7 +9,7 @@ from app.core.redis import create_redis
 from app.db.session import create_engine, create_session_factory
 from app.services.system_status import SCHEDULER_TICK_KEY
 from app.workers.celery_app import celery_app
-from app.workers.runner import Outcome, run_task
+from app.workers.runner import Outcome, fail_stuck_tasks, run_task
 
 
 @celery_app.task(bind=True, name="tasks.execute", max_retries=None)
@@ -133,6 +133,21 @@ async def _poll_replies(settings: Settings) -> dict[str, object]:
 def poll_replies() -> dict[str, object]:
     """Celery Beat, every 5 minutes: new replies, bounces, follow-up drafts, no-response."""
     return asyncio.run(_poll_replies(get_settings()))
+
+
+async def _fail_stuck_tasks(settings: Settings) -> int:
+    engine = create_engine(settings)
+    try:
+        async with create_session_factory(engine)() as session:
+            return await fail_stuck_tasks(session, datetime.now(UTC))
+    finally:
+        await engine.dispose()
+
+
+@celery_app.task(name="tasks.fail_stuck_tasks")
+def fail_stuck_tasks_task() -> int:
+    """Celery Beat, every 5 minutes: fail tasks stuck in queued/running (lost message)."""
+    return asyncio.run(_fail_stuck_tasks(get_settings()))
 
 
 @celery_app.task(name="tasks.dispatch_outbox")
