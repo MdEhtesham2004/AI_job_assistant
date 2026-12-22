@@ -11,6 +11,7 @@ import { useGmailStatus } from '@/features/outreach/hooks'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/theme/useTheme'
 
+import { BrandMark } from './BrandMark'
 import { navigation } from './navigation'
 import { UserMenu } from './UserMenu'
 
@@ -30,13 +31,13 @@ function SidebarNav({ onNavigate }) {
     also.some((path) => pathname === path || pathname.startsWith(`${path}/`))
 
   return (
-    <nav className="flex flex-col gap-6 px-3 py-4" aria-label="Main">
+    <nav className="flex flex-col gap-6 px-3 py-2" aria-label="Main">
       {navigation
         .filter((section) => !section.adminOnly || isAdmin)
         .map((section, index) => (
           <div key={section.title ?? index} className="flex flex-col gap-0.5">
             {section.title && (
-              <p className="px-3 pb-1.5 text-xs font-semibold text-muted-foreground">
+              <p className="px-3 pb-1.5 text-caption font-semibold uppercase tracking-wider text-muted-foreground">
                 {section.title}
               </p>
             )}
@@ -50,20 +51,18 @@ function SidebarNav({ onNavigate }) {
                   onClick={onNavigate}
                   className={({ isActive }) =>
                     cn(
-                      // Active page: an ink bar on the left edge, like a tab in a ledger.
-                      'relative flex items-center gap-3 rounded-md px-3 py-[0.45rem] text-[0.9rem] font-medium transition-colors',
-                      'before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full',
+                      'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                       isActive || onAlso(also)
-                        ? 'bg-card text-foreground before:bg-primary'
-                        : 'text-muted-foreground hover:bg-card/60 hover:text-foreground',
+                        ? 'bg-accent text-accent-foreground'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                     )
                   }
                 >
-                  <Icon className="size-4 opacity-80" aria-hidden="true" />
+                  <Icon className="size-4.5 shrink-0" aria-hidden="true" />
                   <span className="flex-1">{label}</span>
                   {badge && badges[badge] > 0 && (
                     <span
-                      className="tabular rounded-sm bg-warning/15 px-1.5 text-xs font-semibold text-warning"
+                      className="tabular rounded-full bg-warning/15 px-2 text-xs font-semibold text-warning"
                       aria-label={`${badges[badge]} pending`}
                     >
                       {badges[badge]}
@@ -79,10 +78,8 @@ function SidebarNav({ onNavigate }) {
 
 function Brand() {
   return (
-    <div className="flex h-16 items-center px-6">
-      <span className="text-[1.15rem] font-extrabold tracking-tight">
-        FindMy<span className="text-primary">Jobs</span>
-      </span>
+    <div className="flex h-16 items-center px-5">
+      <BrandMark />
     </div>
   )
 }
@@ -94,7 +91,7 @@ export function AppLayout() {
   return (
     <div className="flex min-h-screen">
       {/* Desktop sidebar */}
-      <div className="hidden w-60 shrink-0 bg-sidebar md:block">
+      <div className="hidden w-64 shrink-0 border-r bg-sidebar md:block">
         <aside className="sticky top-0 h-screen overflow-y-auto">
           <Brand />
           <SidebarNav />
@@ -104,8 +101,11 @@ export function AppLayout() {
       {/* Mobile sidebar */}
       {mobileOpen && (
         <div className="fixed inset-0 z-40 md:hidden">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-64 overflow-y-auto bg-sidebar shadow-xl">
+          <div
+            className="absolute inset-0 bg-overlay backdrop-blur-sm"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside className="absolute inset-y-0 left-0 w-72 overflow-y-auto border-r bg-sidebar shadow-overlay">
             <Brand />
             <SidebarNav onNavigate={() => setMobileOpen(false)} />
           </aside>
@@ -113,7 +113,7 @@ export function AppLayout() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 items-center justify-between px-4 md:px-8">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b bg-background/80 px-4 backdrop-blur-md md:px-8">
           <Button
             variant="ghost"
             size="icon"
@@ -123,6 +123,7 @@ export function AppLayout() {
           >
             {mobileOpen ? <X /> : <Menu />}
           </Button>
+          <BrandMark className="ml-2 md:hidden" />
           <div className="ml-auto flex items-center gap-2">
             <Button
               variant="ghost"
@@ -137,7 +138,7 @@ export function AppLayout() {
           </div>
         </header>
 
-        <main className="flex-1 px-4 pb-12 pt-2 md:px-10">
+        <main className="flex-1 px-4 pb-16 pt-8 md:px-10">
           <div className="mx-auto w-full max-w-6xl">
             <Outlet />
           </div>

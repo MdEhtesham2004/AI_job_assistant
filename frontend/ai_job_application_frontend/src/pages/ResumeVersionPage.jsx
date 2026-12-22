@@ -25,7 +25,7 @@ import { useActivateVersion, useResumeAction, useResumeVersion } from '@/feature
 import { formatBytes, formatDateTime } from '@/lib/format'
 
 const linkClass =
-  'inline-flex h-9 items-center gap-2 rounded-md border bg-card px-4 text-sm font-medium hover:bg-accent [&_svg]:size-4'
+  'inline-flex h-9 items-center gap-2 rounded-lg border bg-card px-4 text-sm font-semibold shadow-card hover:border-primary/40 hover:bg-accent [&_svg]:size-4'
 
 export default function ResumeVersionPage() {
   const { versionId } = useParams()

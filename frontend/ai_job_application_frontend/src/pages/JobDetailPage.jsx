@@ -1,6 +1,5 @@
 import {
   ArrowLeft,
-  Archive,
   Bookmark,
   BookmarkCheck,
   ClipboardPaste,
@@ -111,10 +110,7 @@ function JobDetail({ job }) {
                 </Button>
                 <Button variant="outline" onClick={() => setState('skipped')}>
                   <EyeOff />
-                  Skip
-                </Button>
-                <Button variant="ghost" onClick={() => setState('archived')} aria-label="Archive">
-                  <Archive />
+                  Hide
                 </Button>
               </>
             )}

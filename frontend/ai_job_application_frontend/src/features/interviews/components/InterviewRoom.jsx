@@ -111,7 +111,7 @@ function Tile({ name, subtitle, active, initials, muted }) {
     <div
       className={cn(
         'flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border bg-card p-6 transition-shadow',
-        active && 'shadow-[0_0_0_3px] shadow-primary/60',
+        active && 'ring-3 ring-primary',
       )}
     >
       <div

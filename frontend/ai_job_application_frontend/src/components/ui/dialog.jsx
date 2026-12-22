@@ -36,7 +36,11 @@ export function Dialog({ open, onClose, title, description, children, className 
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} aria-hidden="true" />
+      <div
+        className="absolute inset-0 bg-overlay backdrop-blur-sm"
+        onClick={onClose}
+        aria-hidden="true"
+      />
       <div
         ref={panelRef}
         role="dialog"
@@ -44,7 +48,7 @@ export function Dialog({ open, onClose, title, description, children, className 
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         className={cn(
-          'relative w-full max-w-md rounded-xl border bg-card p-5 text-card-foreground shadow-xl',
+          'relative w-full max-w-md rounded-2xl border bg-card p-6 text-card-foreground shadow-overlay',
           className,
         )}
       >
@@ -52,7 +56,7 @@ export function Dialog({ open, onClose, title, description, children, className 
           type="button"
           data-dialog-close
           onClick={onClose}
-          className="absolute right-3 top-3 rounded-md p-1 text-muted-foreground hover:bg-accent"
+          className="absolute right-3 top-3 rounded-lg p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
           aria-label="Close"
         >
           <X className="size-4" />

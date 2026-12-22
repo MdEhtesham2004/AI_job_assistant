@@ -1,4 +1,4 @@
-import { Download, FileUp, Gauge } from 'lucide-react'
+import { ChevronDown, Download, FileUp, Gauge, SlidersHorizontal } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
@@ -22,13 +22,14 @@ import {
 import { cn } from '@/lib/utils'
 
 const PAGE_SIZE = 20
+// "Hidden" asks for skipped jobs; the API adds archived ones to that list.
 const TABS = [
-  { state: '', label: 'Inbox', count: (c) => c.new + c.saved + c.analyzed },
-  { state: 'new', label: 'New', count: (c) => c.new },
+  { state: '', label: 'All', count: (c) => c.new + c.saved + c.analyzed },
   { state: 'saved', label: 'Saved', count: (c) => c.saved },
-  { state: 'skipped', label: 'Skipped', count: (c) => c.skipped },
-  { state: 'archived', label: 'Archived', count: (c) => c.archived },
+  { state: 'skipped', label: 'Hidden', count: (c) => c.skipped + c.archived },
 ]
+// Links from before Phase 22 (?state=new, ?state=archived) open the matching tab.
+const OLD_TABS = { new: '', archived: 'skipped' }
 const POSTED = [
   { value: '', label: 'Any date' },
   { value: '1', label: 'Last 24 hours' },
@@ -60,7 +61,7 @@ const cost = (n) => `≈ $${Math.max(0.01, n * COST_PER_SCORE_USD).toFixed(2)}`
 export default function JobsPage() {
   const [params, setParams] = useSearchParams()
   const filters = {
-    state: params.get('state') ?? '',
+    state: OLD_TABS[params.get('state')] ?? params.get('state') ?? '',
     q: params.get('q') ?? '',
     location: params.get('location') ?? '',
     source: params.get('source') ?? '',
@@ -74,7 +75,15 @@ export default function JobsPage() {
   const jobs = useJobs(filters)
   const view = viewFilters(filters)
   const exporter = useExportJobs()
-  const [withDescriptions, setWithDescriptions] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const activeFilters = [
+    filters.location,
+    filters.posted_within_days,
+    filters.source,
+    filters.min_score,
+    filters.remote_only,
+  ].filter(Boolean).length
+  const [filtersOpen, setFiltersOpen] = useState(activeFilters > 0)
   const [exportPrompt, setExportPrompt] = useState(null)
   const exportAfterScoring = useRef(null)
   const summary = useAnalysisSummary(view)
@@ -84,12 +93,13 @@ export default function JobsPage() {
       exportAfterScoring.current = null
     },
   })
-  const exportBody = { ...view, include_description: withDescriptions }
   const unscored = summary.data?.to_score ?? 0
-  const onExport = () => {
+  const onExport = (withDescriptions) => {
+    setMoreOpen(false)
+    const body = { ...view, include_description: withDescriptions }
     // Saved jobs: offer to score the unscored ones first (admin request; never automatic).
-    if (filters.state === 'saved' && unscored > 0) setExportPrompt(unscored)
-    else exporter.mutate(exportBody)
+    if (filters.state === 'saved' && unscored > 0) setExportPrompt({ count: unscored, body })
+    else exporter.mutate(body)
   }
   const counts = useJobCounts().data
   const data = jobs.data
@@ -109,36 +119,58 @@ export default function JobsPage() {
   const onSearch = (event) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    update({ q: form.get('q').trim(), location: form.get('location').trim() })
+    // The location box only exists while the Filters panel is open.
+    const location = form.get('location')?.trim() ?? filters.location
+    update({ q: form.get('q').trim(), location })
   }
 
   return (
     <>
       <PageHeader
         title="Jobs"
-        description="Every job your searches found. Save the interesting ones, skip the rest."
+        description="Every job your searches found. Save the interesting ones, hide the rest."
         actions={
           <>
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <input
-                type="checkbox"
-                className="size-4 accent-primary"
-                checked={withDescriptions}
-                onChange={(e) => setWithDescriptions(e.target.checked)}
-              />
-              with descriptions
-            </label>
-            <Button variant="outline" onClick={onExport} disabled={exporter.isPending}>
-              <Download />
-              {exporter.isPending ? 'Exporting…' : 'Export CSV'}
-            </Button>
-            <Link
-              to="/jobs/import"
-              className="inline-flex h-9 items-center gap-2 rounded-md border bg-card px-4 text-sm font-medium hover:bg-accent [&_svg]:size-4"
-            >
-              <FileUp aria-hidden="true" />
-              Import CSV
-            </Link>
+            <div className="relative">
+              <Button
+                variant="outline"
+                aria-expanded={moreOpen}
+                aria-haspopup="true"
+                onClick={() => setMoreOpen((open) => !open)}
+              >
+                More
+                <ChevronDown />
+              </Button>
+              {moreOpen && (
+                <div className="absolute right-0 z-20 mt-1 flex w-56 flex-col rounded-md border bg-card p-1 shadow-overlay [&>*]:justify-start">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={exporter.isPending}
+                    onClick={() => onExport(false)}
+                  >
+                    <Download />
+                    Export CSV
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={exporter.isPending}
+                    onClick={() => onExport(true)}
+                  >
+                    <Download />
+                    Export CSV with descriptions
+                  </Button>
+                  <Link
+                    to="/jobs/import"
+                    className="inline-flex h-8 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-accent [&_svg]:size-4"
+                  >
+                    <FileUp aria-hidden="true" />
+                    Import CSV
+                  </Link>
+                </div>
+              )}
+            </div>
             <AddJobDialog />
           </>
         }
@@ -165,79 +197,94 @@ export default function JobsPage() {
         ))}
       </div>
 
-      <form
-        onSubmit={onSearch}
-        className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[2fr_1.5fr_1fr_1fr_1fr_1fr_auto]"
-        key={`${filters.q}|${filters.location}`}
-      >
-        <Input
-          name="q"
-          defaultValue={filters.q}
-          placeholder="Title or company"
-          aria-label="Title or company"
-        />
-        <Input
-          name="location"
-          defaultValue={filters.location}
-          placeholder="Location"
-          aria-label="Location"
-        />
-        <Select
-          aria-label="Posted"
-          value={filters.posted_within_days}
-          onChange={(e) => update({ posted: e.target.value })}
-        >
-          {POSTED.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </Select>
-        <Select
-          aria-label="Source"
-          value={filters.source}
-          onChange={(e) => update({ source: e.target.value })}
-        >
-          {SOURCES.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </Select>
-        <Select
-          aria-label="Sort"
-          value={filters.sort}
-          onChange={(e) => update({ sort: e.target.value === 'posted' ? '' : e.target.value })}
-        >
-          {SORTS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </Select>
-        <Select
-          aria-label="Minimum score"
-          value={filters.min_score}
-          onChange={(e) => update({ min: e.target.value })}
-        >
-          {MIN_SCORES.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </Select>
-        <Button type="submit" variant="outline">
-          Apply
-        </Button>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="size-4 accent-primary"
-            checked={filters.remote_only}
-            onChange={(e) => update({ remote: e.target.checked ? '1' : '' })}
+      <form onSubmit={onSearch} className="mb-4" key={`${filters.q}|${filters.location}`}>
+        <div className="flex flex-wrap gap-2">
+          <Input
+            name="q"
+            defaultValue={filters.q}
+            placeholder="Search title or company, then press Enter"
+            aria-label="Title or company"
+            className="min-w-48 flex-1"
           />
-          Remote only
-        </label>
+          <Select
+            aria-label="Sort"
+            className="w-auto"
+            value={filters.sort}
+            onChange={(e) => update({ sort: e.target.value === 'posted' ? '' : e.target.value })}
+          >
+            {SORTS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+          <Button
+            type="button"
+            variant="outline"
+            className={cn(activeFilters && 'border-primary text-primary')}
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            <SlidersHorizontal />
+            Filters{activeFilters ? ` · ${activeFilters}` : ''}
+          </Button>
+          {/* Enter in either text box searches. */}
+          <button type="submit" className="sr-only" tabIndex={-1}>
+            Search
+          </button>
+        </div>
+        {filtersOpen && (
+          <div className="mt-2 grid gap-2 rounded-lg border p-3 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr_auto]">
+            <Input
+              name="location"
+              defaultValue={filters.location}
+              placeholder="Location, then press Enter"
+              aria-label="Location"
+            />
+            <Select
+              aria-label="Posted"
+              value={filters.posted_within_days}
+              onChange={(e) => update({ posted: e.target.value })}
+            >
+              {POSTED.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+            <Select
+              aria-label="Source"
+              value={filters.source}
+              onChange={(e) => update({ source: e.target.value })}
+            >
+              {SOURCES.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+            <Select
+              aria-label="Minimum score"
+              value={filters.min_score}
+              onChange={(e) => update({ min: e.target.value })}
+            >
+              {MIN_SCORES.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={filters.remote_only}
+                onChange={(e) => update({ remote: e.target.checked ? '1' : '' })}
+              />
+              Remote only
+            </label>
+          </div>
+        )}
       </form>
 
       <ScoringBar
@@ -300,7 +347,7 @@ export default function JobsPage() {
         open={Boolean(exportPrompt)}
         onClose={() => setExportPrompt(null)}
         title="Score your saved jobs first?"
-        description={`${exportPrompt} saved job${exportPrompt === 1 ? ' has' : 's have'} no match score yet. Scoring adds the score columns to the export (${cost(exportPrompt ?? 0)} of AI usage).`}
+        description={`${exportPrompt?.count} saved job${exportPrompt?.count === 1 ? ' has' : 's have'} no match score yet. Scoring adds the score columns to the export (${cost(exportPrompt?.count ?? 0)} of AI usage).`}
       >
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => setExportPrompt(null)}>
@@ -310,7 +357,7 @@ export default function JobsPage() {
             variant="outline"
             onClick={() => {
               setExportPrompt(null)
-              exporter.mutate(exportBody)
+              exporter.mutate(exportPrompt.body)
             }}
           >
             Export without scores
@@ -318,7 +365,7 @@ export default function JobsPage() {
           <Button
             onClick={() => {
               setExportPrompt(null)
-              exportAfterScoring.current = exportBody
+              exportAfterScoring.current = exportPrompt.body
               batch.start(view)
             }}
           >

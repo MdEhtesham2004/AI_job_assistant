@@ -164,7 +164,7 @@ export function SettingsForm({ settings }) {
         </div>
       </Section>
 
-      <details className="group rounded-lg border bg-card">
+      <details className="group rounded-xl border bg-card shadow-card">
         <summary className="cursor-pointer select-none px-6 py-4 text-sm font-medium">
           Advanced settings
           <span className="ml-2 font-normal text-muted-foreground">

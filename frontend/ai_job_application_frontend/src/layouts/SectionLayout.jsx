@@ -7,7 +7,10 @@ import { SECTIONS } from './sections'
 /** Tabs for the pages of one sidebar area (Phase 18); the pages themselves are unchanged. */
 export function SectionTabs({ section }) {
   return (
-    <nav aria-label="Section" className="mb-7 flex flex-wrap gap-x-6 border-b">
+    <nav
+      aria-label="Section"
+      className="mb-8 inline-flex max-w-full flex-wrap gap-1 rounded-xl border bg-muted/60 p-1"
+    >
       {SECTIONS[section].map((tab) => (
         <NavLink
           key={tab.to}
@@ -15,10 +18,10 @@ export function SectionTabs({ section }) {
           end={tab.end}
           className={({ isActive }) =>
             cn(
-              '-mb-px border-b-2 pb-2.5 pt-1 text-sm font-semibold transition-colors',
+              'rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-all',
               isActive
-                ? 'border-primary text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground',
+                ? 'bg-card text-foreground shadow-card'
+                : 'text-muted-foreground hover:bg-card/60 hover:text-foreground',
             )
           }
         >

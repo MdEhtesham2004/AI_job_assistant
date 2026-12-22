@@ -13,7 +13,7 @@ import { jobsApi } from '../api'
 import { useGenerateDocument, useJobDocuments } from '../hooks'
 
 const linkClass =
-  'inline-flex h-8 items-center gap-1.5 rounded-md border bg-card px-3 text-sm font-medium hover:bg-accent [&_svg]:size-4'
+  'inline-flex h-8 items-center gap-1.5 rounded-lg border bg-card px-3 text-sm font-semibold shadow-card hover:border-primary/40 hover:bg-accent [&_svg]:size-4'
 
 function TaskLine({ action }) {
   if (action.running && action.task) {

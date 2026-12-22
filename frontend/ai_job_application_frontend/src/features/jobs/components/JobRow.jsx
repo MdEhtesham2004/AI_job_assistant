@@ -17,21 +17,29 @@ const TONE_TEXT = {
   destructive: 'text-destructive',
 }
 
-/** Phase 21: the score is the first thing you read in a row — a big numeral in its own column. */
+const TONE_TILE = {
+  success: 'bg-success/10 text-success ring-success/20',
+  warning: 'bg-warning/10 text-warning ring-warning/20',
+  destructive: 'bg-destructive/10 text-destructive ring-destructive/20',
+}
+
+/** The score is the first thing you read in a row: a tinted tile in its own column. */
 function ScoreCell({ job }) {
   const scored = job.match_score !== null && job.match_score !== undefined
   const fresh = scored && !job.score_stale
   return (
-    <div className="pt-0.5 text-left" aria-hidden={!scored}>
+    <div className="text-center" aria-hidden={!scored}>
       <span
         className={cn(
-          'tabular block text-[1.875rem] font-bold leading-none tracking-tight',
-          fresh ? TONE_TEXT[scoreTone(job.match_score)] : 'text-muted-foreground/45',
+          'tabular grid size-14 place-items-center rounded-xl text-h3 font-extrabold ring-1 ring-inset',
+          fresh
+            ? TONE_TILE[scoreTone(job.match_score)]
+            : 'bg-muted text-muted-foreground ring-border',
         )}
       >
         {scored ? job.match_score : '–'}
       </span>
-      <span className="mt-1 block text-[0.7rem] text-muted-foreground">
+      <span className="mt-1 block text-caption text-muted-foreground">
         {fresh ? 'match' : scored ? 'older resume' : 'no score'}
       </span>
     </div>
@@ -46,12 +54,12 @@ export function JobRow({ job, label }) {
   const fresh = job.match_score !== null && job.match_score !== undefined && !job.score_stale
 
   return (
-    <li className="grid grid-cols-[3.75rem_minmax(0,1fr)] gap-x-4 gap-y-2 px-5 py-4 sm:grid-cols-[3.75rem_minmax(0,1fr)_auto] sm:items-center">
+    <li className="grid grid-cols-[3.75rem_minmax(0,1fr)] gap-x-4 gap-y-2 px-5 py-4 transition-colors hover:bg-muted/40 sm:grid-cols-[3.75rem_minmax(0,1fr)_auto] sm:items-center">
       <ScoreCell job={job} />
       <div className="min-w-0">
         <Link
           to={`/jobs/${job.id}`}
-          className="text-[1rem] font-semibold leading-snug hover:text-primary hover:underline"
+          className="text-base font-semibold leading-snug hover:text-primary hover:underline"
         >
           {job.title}
         </Link>
@@ -68,8 +76,8 @@ export function JobRow({ job, label }) {
             </span>
           )}
           {label}
-          {/* Only what's worth noticing: "Analyzed" is shown by the score, a full description is normal. */}
-          {job.state !== 'analyzed' && <JobStateBadge state={job.state} />}
+          {/* Only what's worth noticing: the score shows "Analyzed", the tab shows "New". */}
+          {!['new', 'analyzed'].includes(job.state) && <JobStateBadge state={job.state} />}
           {job.description_quality !== 'complete' && (
             <QualityBadge quality={job.description_quality} />
           )}
@@ -82,7 +90,7 @@ export function JobRow({ job, label }) {
             href={job.apply_url}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-sm font-medium hover:bg-accent [&_svg]:size-4"
+            className="inline-flex h-9 items-center gap-1 rounded-lg px-2.5 text-sm font-semibold text-primary hover:bg-accent [&_svg]:size-4"
             aria-label={`Apply for ${job.title} (opens a new tab)`}
           >
             <ExternalLink aria-hidden="true" />
@@ -108,7 +116,7 @@ export function JobRow({ job, label }) {
               variant="ghost"
               size="sm"
               onClick={() => change('skipped')}
-              aria-label={`Skip ${job.title}`}
+              aria-label={`Hide ${job.title}`}
             >
               <EyeOff />
             </Button>

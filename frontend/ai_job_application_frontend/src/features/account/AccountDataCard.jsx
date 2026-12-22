@@ -91,7 +91,7 @@ export function AccountDataCard() {
           <div className="flex gap-2">
             <Button
               type="submit"
-              className="bg-destructive text-white hover:bg-destructive/90"
+              variant="destructive"
               disabled={!password || !email || remover.isPending}
             >
               Delete my account

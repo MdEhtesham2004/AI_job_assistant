@@ -53,7 +53,7 @@ function Detail({ application }) {
           <>
             <Link
               to={`/jobs/${job.id}`}
-              className="inline-flex h-9 items-center gap-2 rounded-md border bg-card px-4 text-sm font-medium hover:bg-accent"
+              className="inline-flex h-9 items-center gap-2 rounded-lg border bg-card px-4 text-sm font-semibold shadow-card hover:border-primary/40 hover:bg-accent"
             >
               Job details
             </Link>

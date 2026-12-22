@@ -86,8 +86,8 @@ export const STATE_LABELS = {
   new: 'New',
   saved: 'Saved',
   analyzed: 'Analyzed',
-  skipped: 'Skipped',
-  archived: 'Archived',
+  skipped: 'Hidden',
+  archived: 'Hidden',
 }
 
 export const QUALITY_LABELS = {
