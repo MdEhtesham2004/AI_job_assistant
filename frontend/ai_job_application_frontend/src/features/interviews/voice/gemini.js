@@ -10,6 +10,7 @@
 const IN_RATE = 16000
 const OUT_RATE = 24000
 const SPEAKING_LEVEL = 0.06
+const SETUP_TIMEOUT_MS = 20000 // no setupComplete by then: give up instead of spinning
 
 // Runs on the audio thread: average-downsample to 16 kHz, send 100 ms Int16 chunks.
 const WORKLET = `
@@ -204,11 +205,27 @@ export async function connectGemini({ grant, stream, on, reconnect = false }) {
     }
   })
 
+  let mic = null
+  // Before the call is up: release everything opened so far, then report the error.
+  const abort = (error) => {
+    closing = true
+    mic?.close?.()
+    player.close?.()
+    if (ws.readyState <= WebSocket.OPEN) ws.close()
+    throw error
+  }
+  opened.catch(() => {}) // a rejection after abort() is expected, not unhandled
+
   // --- microphone capture (16 kHz) ---
-  const mic = new AudioContext()
+  mic = new AudioContext()
   const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }))
-  await mic.audioWorklet.addModule(url)
-  URL.revokeObjectURL?.(url)
+  try {
+    await mic.audioWorklet.addModule(url)
+  } catch (error) {
+    abort(error)
+  } finally {
+    URL.revokeObjectURL?.(url)
+  }
   const source = mic.createMediaStreamSource(stream)
   const capture = new AudioWorkletNode(mic, 'pcm-capture')
   const sink = mic.createGain()
@@ -226,12 +243,21 @@ export async function connectGemini({ grant, stream, on, reconnect = false }) {
     })
   }
 
+  let timer
   try {
-    await opened
+    await Promise.race([
+      opened,
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('The voice service did not answer. Please try again.')),
+          SETUP_TIMEOUT_MS,
+        )
+      }),
+    ])
   } catch (error) {
-    mic.close?.()
-    player.close?.()
-    throw error
+    abort(error)
+  } finally {
+    clearTimeout(timer)
   }
 
   return {

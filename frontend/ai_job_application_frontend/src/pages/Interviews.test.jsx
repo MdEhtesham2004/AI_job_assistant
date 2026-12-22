@@ -155,6 +155,24 @@ describe('Mock interview button', () => {
 })
 
 describe('Interview room', () => {
+  it('leaving while the microphone prompt is open releases the mic and opens no session', async () => {
+    const { track } = fakeVoice()
+    let grantMic
+    navigator.mediaDevices.getUserMedia = vi.fn(
+      () => new Promise((resolve) => (grantMic = resolve)),
+    )
+    const fetchMock = mockApi({ 'GET /interviews/i1': { ...base, status: 'ready' } })
+    const view = renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Start interview' }))
+    await vi.waitFor(() => expect(grantMic).toBeTypeOf('function'))
+    view.unmount()
+    grantMic({ getTracks: () => [track], getAudioTracks: () => [track] })
+
+    await vi.waitFor(() => expect(track.stop).toHaveBeenCalled())
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/session'))).toBe(false)
+  })
+
   it('runs the call: token, SDP with OpenAI, transcript saved, hang-up at the deadline', async () => {
     const { FakePeer, sent } = fakeVoice()
     let ended = false

@@ -19,6 +19,7 @@ import {
   useJobCounts,
   useJobs,
 } from '@/features/jobs/hooks'
+import { useDismiss } from '@/lib/useDismiss'
 import { cn } from '@/lib/utils'
 
 const PAGE_SIZE = 20
@@ -69,13 +70,15 @@ export default function JobsPage() {
     remote_only: params.get('remote') === '1',
     min_score: params.get('min') ?? '',
     sort: params.get('sort') ?? 'posted',
-    page: Number(params.get('page') ?? 1),
+    page: Math.max(1, Number.parseInt(params.get('page') ?? '', 10) || 1),
     page_size: PAGE_SIZE,
   }
   const jobs = useJobs(filters)
   const view = viewFilters(filters)
   const exporter = useExportJobs()
   const [moreOpen, setMoreOpen] = useState(false)
+  const moreRef = useRef(null)
+  useDismiss(moreOpen, moreRef, () => setMoreOpen(false))
   const activeFilters = [
     filters.location,
     filters.posted_within_days,
@@ -90,6 +93,10 @@ export default function JobsPage() {
   const batch = useAnalyzeBatch({
     onDone: () => {
       if (exportAfterScoring.current) exporter.mutate(exportAfterScoring.current)
+      exportAfterScoring.current = null
+    },
+    // Scoring did not finish: forget the export, or a later "Score all" would download it.
+    onStop: () => {
       exportAfterScoring.current = null
     },
   })
@@ -131,7 +138,7 @@ export default function JobsPage() {
         description="Every job your searches found. Save the interesting ones, hide the rest."
         actions={
           <>
-            <div className="relative">
+            <div className="relative" ref={moreRef}>
               <Button
                 variant="outline"
                 aria-expanded={moreOpen}
@@ -183,6 +190,7 @@ export default function JobsPage() {
             type="button"
             role="tab"
             aria-selected={filters.state === tab.state}
+            aria-controls="jobs-list"
             onClick={() => update({ state: tab.state })}
             className={cn(
               '-mb-px border-b-2 px-3 py-2 text-sm font-medium',
@@ -287,14 +295,17 @@ export default function JobsPage() {
         )}
       </form>
 
-      <ScoringBar
-        summary={summary}
-        batch={batch}
-        saved={filters.state === 'saved'}
-        onScore={() => batch.start(view)}
-      />
+      {/* Hidden jobs were put away: never offer to spend AI on them. */}
+      {filters.state !== 'skipped' && (
+        <ScoringBar
+          summary={summary}
+          batch={batch}
+          saved={filters.state === 'saved'}
+          onScore={() => batch.start(view)}
+        />
+      )}
 
-      <Card>
+      <Card id="jobs-list" role="tabpanel" aria-label="Jobs">
         <CardContent className="p-0">
           <ul className={cn('divide-y', jobs.isPlaceholderData && 'opacity-60')}>
             {jobs.isPending && (

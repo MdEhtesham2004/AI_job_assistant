@@ -4,7 +4,12 @@ import { createPortal } from 'react-dom'
 
 import { cn } from '@/lib/utils'
 
-/** Minimal accessible modal: Escape and backdrop close it, focus moves inside. */
+// Open dialogs, newest last: Escape closes only the top one.
+const openDialogs = []
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/** Minimal accessible modal: Escape and backdrop close it, focus moves inside and stays there. */
 export function Dialog({ open, onClose, title, description, children, className }) {
   const titleId = useId()
   const descriptionId = useId()
@@ -24,9 +29,37 @@ export function Dialog({ open, onClose, title, description, children, className 
       'input, textarea, select, button:not([data-dialog-close])',
     )
     focusable?.focus()
-    const onKeyDown = (event) => event.key === 'Escape' && onCloseRef.current()
+    const panel = panelRef.current
+    openDialogs.push(panel)
+    const onKeyDown = (event) => {
+      if (openDialogs.at(-1) !== panel) return
+      if (event.key === 'Escape') {
+        onCloseRef.current()
+        return
+      }
+      if (event.key !== 'Tab' || !panel) return
+      // Keep keyboard focus inside the dialog.
+      const items = [...panel.querySelectorAll(FOCUSABLE)]
+      if (items.length === 0) return
+      const first = items[0]
+      const last = items.at(-1)
+      if (
+        event.shiftKey &&
+        (document.activeElement === first || !panel.contains(document.activeElement))
+      ) {
+        event.preventDefault()
+        last.focus()
+      } else if (
+        !event.shiftKey &&
+        (document.activeElement === last || !panel.contains(document.activeElement))
+      ) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
     document.addEventListener('keydown', onKeyDown)
     return () => {
+      openDialogs.splice(openDialogs.indexOf(panel), 1)
       document.removeEventListener('keydown', onKeyDown)
       previous?.focus?.()
     }

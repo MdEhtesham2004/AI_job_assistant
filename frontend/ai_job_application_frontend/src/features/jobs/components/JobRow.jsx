@@ -98,7 +98,13 @@ export function JobRow({ job, label }) {
           </a>
         )}
         {hidden ? (
-          <Button variant="ghost" size="sm" onClick={() => change('new')} aria-label="Restore">
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={setState.isPending}
+            onClick={() => change('new')}
+            aria-label={`Restore ${job.title}`}
+          >
             <RotateCcw />
             Restore
           </Button>
@@ -107,6 +113,7 @@ export function JobRow({ job, label }) {
             <Button
               variant="ghost"
               size="sm"
+              disabled={setState.isPending}
               onClick={() => change(job.state === 'saved' ? 'new' : 'saved')}
               aria-label={job.state === 'saved' ? `Unsave ${job.title}` : `Save ${job.title}`}
             >
@@ -115,6 +122,7 @@ export function JobRow({ job, label }) {
             <Button
               variant="ghost"
               size="sm"
+              disabled={setState.isPending}
               onClick={() => change('skipped')}
               aria-label={`Hide ${job.title}`}
             >

@@ -1,9 +1,10 @@
 import { Bell, CheckCheck } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { Button } from '@/components/ui/button'
 import { formatDateTime } from '@/lib/format'
+import { useDismiss } from '@/lib/useDismiss'
 import { cn } from '@/lib/utils'
 
 import { useMarkAllRead, useMarkRead, useNotificationList, useUnreadCount } from './hooks'
@@ -25,19 +26,7 @@ export function NotificationBell() {
   const markAllRead = useMarkAllRead()
   const count = unread.data?.unread ?? 0
 
-  useEffect(() => {
-    if (!open) return undefined
-    const onPointerDown = (event) => {
-      if (!containerRef.current?.contains(event.target)) setOpen(false)
-    }
-    const onKeyDown = (event) => event.key === 'Escape' && setOpen(false)
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open])
+  useDismiss(open, containerRef, () => setOpen(false))
 
   const openNotification = (notification) => {
     if (!notification.read_at) markRead.mutate(notification.id)

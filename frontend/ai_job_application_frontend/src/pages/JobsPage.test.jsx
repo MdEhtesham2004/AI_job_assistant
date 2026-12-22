@@ -56,6 +56,43 @@ describe('JobsPage', () => {
     expect(screen.queryByLabelText('Location')).not.toBeInTheDocument()
   })
 
+  it('closes the More menu on Escape and on a click outside', async () => {
+    mockApi({ 'GET /jobs': page([makeJob()]), 'GET /jobs/counts': COUNTS })
+    renderWithProviders(<JobsPage />)
+    await screen.findByText('React Native Developer')
+
+    await userEvent.click(screen.getByRole('button', { name: 'More' }))
+    expect(screen.getByRole('button', { name: 'Export CSV' })).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('button', { name: 'Export CSV' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'More' }))
+    await userEvent.click(screen.getByRole('heading', { name: 'Jobs' }))
+    expect(screen.queryByRole('button', { name: 'Export CSV' })).not.toBeInTheDocument()
+  })
+
+  it('offers no paid scoring on the Hidden tab and survives a bad page number', async () => {
+    const fetchMock = mockApi({
+      'GET /jobs': page([makeJob({ state: 'skipped' })]),
+      'GET /jobs/counts': COUNTS,
+      'GET /jobs/analysis-summary': {
+        to_score: 2,
+        already_scored: 0,
+        no_description: 0,
+        over_limit: 0,
+      },
+    })
+    renderWithProviders(<JobsPage />, { route: '/jobs?state=skipped&page=abc' })
+    await screen.findByText('React Native Developer')
+
+    expect(screen.queryByRole('button', { name: /Score/ })).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Restore React Native Developer' }),
+    ).toBeInTheDocument()
+    const list = fetchMock.mock.calls.find(([u]) => String(u).includes('/jobs?'))
+    expect(String(list[0])).not.toContain('NaN')
+  })
+
   it('exports the current tab as CSV', async () => {
     const createObjectURL = vi.fn(() => 'blob:jobs')
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))

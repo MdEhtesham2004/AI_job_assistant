@@ -48,14 +48,22 @@ export function useRealtimeCall(interviewId, { firstSeq = 0, onEnded } = {}) {
     if (!r.queue?.length || r.flushing) return
     r.flushing = true
     const batch = r.queue.splice(0, 50)
-    try {
-      await interviewsApi.turns(interviewId, batch)
-    } catch {
-      r.queue.unshift(...batch) // try again with the next flush
-    } finally {
-      r.flushing = false
-    }
+    r.inflight = interviewsApi
+      .turns(interviewId, batch)
+      .catch(() => r.queue.unshift(...batch)) // try again with the next flush
+      .finally(() => {
+        r.flushing = false
+      })
+    await r.inflight
   }, [interviewId, r])
+
+  // End of call: wait for a flush already running, then send everything still queued.
+  const flushAll = useCallback(async () => {
+    for (let attempt = 0; attempt < 5 && (r.queue?.length || r.flushing); attempt += 1) {
+      if (r.flushing) await r.inflight
+      else await flush()
+    }
+  }, [flush, r])
 
   // Callbacks the connectors use.
   const on = {
@@ -107,8 +115,7 @@ export function useRealtimeCall(interviewId, { firstSeq = 0, onEnded } = {}) {
       r.stream?.getTracks().forEach((t) => (t.enabled = false)) // nothing more is heard
       await new Promise((resolve) => setTimeout(resolve, TAIL_MS))
       teardown()
-      await flush()
-      await flush()
+      await flushAll()
       try {
         await interviewsApi.finish(interviewId)
       } catch {
@@ -119,7 +126,7 @@ export function useRealtimeCall(interviewId, { firstSeq = 0, onEnded } = {}) {
       onEnded?.(reason)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refs are stable
-    [interviewId, flush, onEnded],
+    [interviewId, flushAll, onEnded],
   )
 
   const start = useCallback(async () => {
@@ -134,10 +141,14 @@ export function useRealtimeCall(interviewId, { firstSeq = 0, onEnded } = {}) {
       r.stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
       })
+      // Left the page while waiting: release the mic and do not open a paid session.
+      if (r.unmounted) return teardown()
       const grant = await interviewsApi.session(interviewId)
+      if (r.unmounted) return teardown()
       const connect = CONNECTORS[grant.provider] ?? connectOpenAI
       r.startedAt = r.startedAt ?? Date.now()
       r.conn = await connect({ grant, stream: r.stream, on, reconnect: grant.reconnect })
+      if (r.unmounted) return teardown() // hangs up the session that just opened
 
       r.endAt = Date.now() + grant.seconds_left * 1000
       // A reconnect with little time left still tells the new session to wrap up.
@@ -156,6 +167,7 @@ export function useRealtimeCall(interviewId, { firstSeq = 0, onEnded } = {}) {
       }, 250)
     } catch (err) {
       teardown()
+      if (r.unmounted) return
       const denied = err?.name === 'NotAllowedError' || err?.name === 'SecurityError'
       setError(
         denied
@@ -174,9 +186,17 @@ export function useRealtimeCall(interviewId, { firstSeq = 0, onEnded } = {}) {
     setMuted(!track.enabled)
   }
 
-  // Leaving the page hangs up (the server ends the interview after the deadline).
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount only
-  useEffect(() => () => teardown(), [])
+  // Leaving the page hangs up (the server ends the interview after the deadline) and sends
+  // the transcript lines still queued. `unmounted` also stops a start() still connecting.
+  useEffect(() => {
+    r.unmounted = false // StrictMode mounts twice
+    return () => {
+      r.unmounted = true
+      teardown()
+      flush()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount only
+  }, [])
 
   return { phase, error, secondsLeft, captions, speaking, muted, start, stop, toggleMute }
 }

@@ -92,6 +92,42 @@ describe('Match scores on the Jobs page', () => {
     expect(posted(fetchMock, 'analyze-batch')).toHaveLength(0) // never scored without asking
   })
 
+  it('forgets "Score, then export" when scoring fails, so a later Score all exports nothing', async () => {
+    let batches = 0
+    const fetchMock = mockApi({
+      'GET /jobs': page([makeJob({ state: 'saved' })]),
+      'GET /jobs/counts': COUNTS,
+      'GET /jobs/analysis-summary': summary(3),
+      'POST /jobs/analyze-batch': () => {
+        batches += 1
+        return batches === 1
+          ? jsonResponse({ error: { code: 'BUDGET', message: 'AI budget used up.' } }, 402)
+          : jsonResponse({ ...summary(3), task_id: 't9' })
+      },
+      'GET /tasks/t9': {
+        id: 't9',
+        type: 'job_analyze_batch',
+        status: 'succeeded',
+        progress: 100,
+        result: { scored: 3 },
+      },
+    })
+    renderWithProviders(<JobsPage />, { route: '/jobs?state=saved' })
+    await screen.findByText('React Native Developer')
+
+    await userEvent.click(screen.getByRole('button', { name: 'More' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }))
+    await userEvent.click(await screen.findByRole('button', { name: /Score, then export/ }))
+    await vi.waitFor(() => expect(posted(fetchMock, 'analyze-batch')).toHaveLength(1))
+
+    await userEvent.click(await screen.findByRole('button', { name: /Score all saved jobs/ }))
+    await vi.waitFor(() =>
+      expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/tasks/t9'))).toBe(true),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('export.csv'))).toBe(false)
+  })
+
   it('asks for a resume when there is none', async () => {
     mockApi({
       'GET /jobs': page([makeJob()]),

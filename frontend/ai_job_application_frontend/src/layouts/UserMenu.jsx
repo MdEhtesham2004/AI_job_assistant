@@ -1,10 +1,11 @@
 import { KeyRound, LogOut } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { useAuth } from '@/auth/useAuth'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useDismiss } from '@/lib/useDismiss'
 
 function initials(name = '') {
   return (
@@ -22,19 +23,7 @@ export function UserMenu() {
   const [open, setOpen] = useState(false)
   const containerRef = useRef(null)
 
-  useEffect(() => {
-    if (!open) return undefined
-    const onPointerDown = (event) => {
-      if (!containerRef.current?.contains(event.target)) setOpen(false)
-    }
-    const onKeyDown = (event) => event.key === 'Escape' && setOpen(false)
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open])
+  useDismiss(open, containerRef, () => setOpen(false))
 
   if (!user) return null
 
