@@ -7,12 +7,13 @@ services and repositories as the API.
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
 import structlog
 from redis.asyncio import Redis
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
@@ -34,6 +35,10 @@ logger = structlog.get_logger("app.worker")
 
 # Wait before retry 1, 2, 3 … (seconds).
 RETRY_DELAYS = (10, 30, 90)
+# A queued or running task with no update for this long lost its Celery message or its
+# worker. Longer than any retry wait and any single provider call; long handlers report
+# progress, which refreshes updated_at.
+STUCK_AFTER = timedelta(minutes=30)
 
 
 class RetryableTaskError(Exception):
@@ -155,7 +160,11 @@ async def _run(
     task_id: uuid.UUID, session: AsyncSession, services: Services, settings: Settings
 ) -> RunResult:
     task = await session.get(Task, task_id)
-    if task is None or task.status in (TaskStatus.SUCCEEDED, TaskStatus.CANCELLED):
+    if task is None or task.status in (
+        TaskStatus.SUCCEEDED,
+        TaskStatus.CANCELLED,
+        TaskStatus.FAILED,  # e.g. closed by fail_stuck_tasks before a late message came
+    ):
         return RunResult(Outcome.SKIPPED)  # duplicate delivery or deleted row
 
     log = logger.bind(task_id=str(task.id), task_type=task.type, attempt=task.attempts + 1)
@@ -228,3 +237,25 @@ async def _fail(
     await session.commit()
     log.error("task.failed", error=message)
     return RunResult(Outcome.FAILED)
+
+
+async def fail_stuck_tasks(session: AsyncSession, now: datetime) -> int:
+    """Beat: close tasks whose message or worker was lost, so the user is told and the
+    schedulers (outbox, digest, daily pipeline) stop treating them as still running."""
+    import app.workers.handlers  # noqa: F401  (registers DESCRIPTIONS)
+
+    stuck = await session.scalars(
+        select(Task).where(
+            Task.status.in_((TaskStatus.QUEUED, TaskStatus.RUNNING)),
+            Task.updated_at < now - STUCK_AFTER,
+        )
+    )
+    count = 0
+    for task in stuck.all():
+        log = logger.bind(task_id=str(task.id), task_type=task.type, attempt=task.attempts)
+        description = DESCRIPTIONS.get(task.type, TaskDescription(task.type))
+        await _fail(
+            task, session, description, "It stopped without finishing. Please try again.", log
+        )
+        count += 1
+    return count

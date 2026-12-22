@@ -42,7 +42,9 @@ logger = structlog.get_logger("app.usage")
 
 JSEARCH = "jsearch"
 APIFY = "apify"
-LOCK_SECONDS = 90
+# The query lock outlives the slowest provider call by this margin, so a second
+# worker never gives up waiting and pays for the same query again.
+LOCK_MARGIN_SECONDS = 60
 ALERT_KEY = "usage:alert:jsearch-quota"
 
 
@@ -223,13 +225,14 @@ class Meter:
         value = await self.redis.get(f"provider-cache:{key}")
         return value.decode() if isinstance(value, bytes) else value
 
-    async def _lock(self, key: str) -> bool:
-        """Wait (up to LOCK_SECONDS) while another worker runs the same query."""
+    async def _lock(self, key: str, seconds: int) -> bool:
+        """Wait (up to `seconds`, the lock's lifetime) while another worker runs the
+        same query. `seconds` must exceed the provider's timeout."""
         if self.redis is None:
             return False
         lock = f"provider-lock:{key}"
-        for _ in range(LOCK_SECONDS):
-            if await self.redis.set(lock, "1", nx=True, ex=LOCK_SECONDS):
+        for _ in range(seconds):
+            if await self.redis.set(lock, "1", nx=True, ex=seconds):
                 return True
             await asyncio.sleep(1)
             if await self._cached(key):
@@ -258,13 +261,14 @@ class Meter:
         cost_of: Any,
         call: Any,
         quota_units: int,
+        timeout_seconds: float,
     ) -> list[T]:
         key = _key(provider, query)
         if raw := await self._cached(key):
             items = _load(raw, cls)
             await self._log(provider, key, query, cached=True, results=len(items))
             return items
-        locked = await self._lock(key)
+        locked = await self._lock(key, int(timeout_seconds) + LOCK_MARGIN_SECONDS)
         try:
             if raw := await self._cached(key):  # filled while we waited
                 items = _load(raw, cls)
@@ -336,6 +340,7 @@ class Meter:
             lambda units: units * price,
             call,
             quota_units=query.num_pages,
+            timeout_seconds=self.settings.jsearch_timeout_seconds,
         )
 
     async def _alert_quota(self, remaining: int | None) -> None:
@@ -415,6 +420,7 @@ class Meter:
             lambda units: units * price / 1000,
             call,
             quota_units=1,
+            timeout_seconds=self.settings.apify_timeout_seconds,
         )
 
 
