@@ -99,7 +99,7 @@ export default function NotificationsPage() {
           <li
             key={n.id}
             className={cn(
-              'flex flex-wrap items-start justify-between gap-3 rounded-lg border bg-card p-3 text-sm',
+              'flex flex-wrap items-start justify-between gap-3 rounded-xl border bg-card p-4 text-sm shadow-card',
               !n.read_at && 'border-primary/40',
             )}
           >

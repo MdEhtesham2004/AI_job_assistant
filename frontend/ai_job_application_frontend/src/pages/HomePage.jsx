@@ -1,4 +1,16 @@
-import { ArrowRight, Briefcase, Inbox, Mail, Send, Sparkles, Timer } from 'lucide-react'
+import {
+  ArrowRight,
+  Briefcase,
+  CalendarCheck,
+  Inbox,
+  Mail,
+  MessageSquareReply,
+  Send,
+  Sparkles,
+  Timer,
+  Trophy,
+  XCircle,
+} from 'lucide-react'
 import { Link } from 'react-router'
 
 import { useAuth } from '@/auth/useAuth'
@@ -38,20 +50,23 @@ export default function HomePage() {
   )
 }
 
-/** One column of the key-numbers ledger (Phase 21: one sheet, not seven boxes). */
-function Tile({ label, value, hint, to }) {
+/** One key-number tile (bento grid). */
+function Tile({ label, value, hint, to, icon: Icon }) {
   const body = (
     <>
-      <p className="text-[2.25rem] font-bold leading-none tracking-tight tabular-nums">{value}</p>
-      <p className="mt-2 text-sm font-medium">{label}</p>
+      <span className="grid size-9 place-items-center rounded-lg bg-accent text-accent-foreground">
+        <Icon className="size-4.5" aria-hidden="true" />
+      </span>
+      <p className="mt-4 text-h2 font-extrabold leading-none tabular-nums">{value}</p>
+      <p className="mt-1.5 text-sm font-medium">{label}</p>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </>
   )
-  const cell = 'block px-5 py-5'
+  const cell = 'block rounded-xl border bg-card p-4 shadow-card'
   return to ? (
     <Link
       to={to}
-      className={`${cell} transition-colors hover:bg-accent`}
+      className={`${cell} transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-raised`}
       aria-label={`${label}: ${value}`}
     >
       {body}
@@ -68,7 +83,7 @@ function Dashboard({ data }) {
       {data.waiting_for_approval > 0 && (
         <Link
           to="/outbox"
-          className="flex items-center justify-between gap-3 rounded-lg border border-primary/40 bg-primary/5 px-4 py-3 text-sm hover:bg-primary/10"
+          className="flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-accent px-4 py-3 text-sm text-accent-foreground shadow-card transition-colors hover:border-primary/60"
         >
           <span className="flex items-center gap-2">
             <Inbox className="size-4 text-primary" aria-hidden="true" />
@@ -83,24 +98,31 @@ function Dashboard({ data }) {
 
       <section
         aria-label="Key numbers"
-        className="grid grid-cols-2 overflow-hidden rounded-lg border bg-card sm:grid-cols-4 xl:grid-cols-7 [&>*]:border-b [&>*]:border-r xl:[&>*]:border-b-0 [&>*:last-child]:col-span-2 [&>*:last-child]:border-r-0 sm:[&>*:last-child]:col-span-1"
+        className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1"
       >
         <Tile
+          icon={Briefcase}
           label="Jobs found"
           value={data.jobs_found}
           hint={`${data.jobs_new_this_week} this week`}
           to="/jobs"
         />
-        <Tile label="Waiting for approval" value={data.waiting_for_approval} to="/outbox" />
-        <Tile label="Applied" value={data.applied_total} to="/applications" />
         <Tile
+          icon={Inbox}
+          label="Waiting for approval"
+          value={data.waiting_for_approval}
+          to="/outbox"
+        />
+        <Tile icon={Send} label="Applied" value={data.applied_total} to="/applications" />
+        <Tile
+          icon={MessageSquareReply}
           label="Responses"
           value={data.responses}
           hint={`${pct(data.response_rate)} response rate`}
         />
-        <Tile label="Interviews" value={data.interviews} />
-        <Tile label="Offers" value={data.offers} />
-        <Tile label="Rejected" value={data.rejected} />
+        <Tile icon={CalendarCheck} label="Interviews" value={data.interviews} />
+        <Tile icon={Trophy} label="Offers" value={data.offers} />
+        <Tile icon={XCircle} label="Rejected" value={data.rejected} />
       </section>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] [&>*]:min-w-0">
@@ -209,7 +231,7 @@ function Meter({ label, used, limit, text }) {
       </p>
       {limit > 0 && (
         <div
-          className="mt-1 h-1.5 rounded-full bg-muted"
+          className="mt-1.5 h-2 rounded-full bg-muted"
           role="meter"
           aria-label={label}
           aria-valuenow={used}
@@ -218,7 +240,7 @@ function Meter({ label, used, limit, text }) {
         >
           <div
             className={
-              share >= 0.9 ? 'h-full rounded-full bg-destructive' : 'h-full rounded-full bg-primary'
+              share >= 0.9 ? 'h-full rounded-full bg-destructive' : 'bg-brand h-full rounded-full'
             }
             style={{ width: `${share * 100}%` }}
           />
@@ -232,10 +254,12 @@ function Mini({ icon: Icon, label, value, hint }) {
   return (
     <div>
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Icon className="size-3.5" aria-hidden="true" />
+        <span className="grid size-6 place-items-center rounded-md bg-accent text-accent-foreground">
+          <Icon className="size-3.5" aria-hidden="true" />
+        </span>
         {label}
       </p>
-      <p className="text-lg font-semibold">{value}</p>
+      <p className="mt-1 text-h3 font-bold tabular-nums">{value}</p>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   )
@@ -258,14 +282,14 @@ function Pipeline({ stages }) {
               <li key={stage.key}>
                 <Link
                   to="/applications"
-                  className="grid grid-cols-[6rem_1fr_2.5rem] items-center gap-3 rounded-md px-1 py-1 text-sm hover:bg-accent"
+                  className="grid grid-cols-[6rem_1fr_2.5rem] items-center gap-3 rounded-lg px-1.5 py-1.5 text-sm hover:bg-accent"
                   title={`${stage.label}: ${value}`}
                 >
                   <span className="text-muted-foreground">{stage.label}</span>
-                  <span className="h-3 rounded-r-full bg-muted/60">
+                  <span className="h-2.5 rounded-full bg-muted">
                     {value > 0 && (
                       <span
-                        className="block h-3 rounded-r-full bg-primary"
+                        className="bg-brand block h-2.5 rounded-full"
                         style={{ width: `${(value / max) * 100}%`, minWidth: '0.5rem' }}
                       />
                     )}

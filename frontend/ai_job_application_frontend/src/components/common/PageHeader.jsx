@@ -1,12 +1,10 @@
 export function PageHeader({ title, description, actions }) {
   return (
-    <div className="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
       <div className="min-w-0">
-        <h1 className="text-[1.75rem] font-bold leading-tight tracking-tight">{title}</h1>
+        <h1 className="text-h2 font-extrabold">{title}</h1>
         {description && (
-          <p className="mt-1.5 max-w-[62ch] text-[0.9375rem] text-muted-foreground">
-            {description}
-          </p>
+          <p className="mt-2 max-w-[62ch] text-base text-muted-foreground">{description}</p>
         )}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

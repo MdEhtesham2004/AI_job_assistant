@@ -82,7 +82,7 @@ export function EmailEditor({ email }) {
               rows={14}
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              className="font-mono text-[13px] leading-relaxed"
+              className="font-mono text-sm leading-relaxed"
             />
           </div>
         </>

@@ -1,9 +1,12 @@
 import { cn } from '@/lib/utils'
 
-/** A flat sheet on the paper background: hairline edge, no shadow (Phase 21). */
+/** A raised surface: soft shadow, hairline edge, rounded corners. */
 export function Card({ className, ...props }) {
   return (
-    <div className={cn('rounded-lg border bg-card text-card-foreground', className)} {...props} />
+    <div
+      className={cn('rounded-xl border bg-card text-card-foreground shadow-card', className)}
+      {...props}
+    />
   )
 }
 
@@ -12,7 +15,7 @@ export function CardHeader({ className, ...props }) {
 }
 
 export function CardTitle({ className, ...props }) {
-  return <h2 className={cn('text-[0.975rem] font-semibold leading-snug', className)} {...props} />
+  return <h2 className={cn('text-base font-semibold leading-snug', className)} {...props} />
 }
 
 export function CardDescription({ className, ...props }) {

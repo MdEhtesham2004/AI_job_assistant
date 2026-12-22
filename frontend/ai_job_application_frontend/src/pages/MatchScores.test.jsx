@@ -80,6 +80,7 @@ describe('Match scores on the Jobs page', () => {
     renderWithProviders(<JobsPage />, { route: '/jobs?state=saved' })
     await screen.findByText('React Native Developer')
 
+    await userEvent.click(screen.getByRole('button', { name: 'More' }))
     await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }))
     expect(await screen.findByText('Score your saved jobs first?')).toBeInTheDocument()
     expect(screen.getByText(/3 saved jobs have no match score/)).toBeInTheDocument()

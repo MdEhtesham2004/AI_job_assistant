@@ -56,14 +56,14 @@ export function NotificationBell() {
       >
         <Bell />
         {count > 0 && (
-          <span className="absolute right-1 top-1 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-4 text-white">
+          <span className="absolute right-1 top-1 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-caption font-semibold leading-4 text-destructive-foreground">
             {count > 9 ? '9+' : count}
           </span>
         )}
       </Button>
 
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-80 rounded-lg border bg-card shadow-lg">
+        <div className="absolute right-0 z-50 mt-2 w-80 rounded-xl border bg-card shadow-overlay">
           <div className="flex items-center justify-between border-b px-3 py-2">
             <p className="text-sm font-semibold">Notifications</p>
             <Button

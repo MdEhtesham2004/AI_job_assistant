@@ -15,7 +15,7 @@ function Highlighted({ text }) {
     <span key={i}>
       {part}
       {i < parts.length - 1 && (
-        <mark className="rounded bg-warning/20 px-1 text-warning">{FILL_IN}</mark>
+        <mark className="rounded-sm bg-warning/20 px-1 text-warning">{FILL_IN}</mark>
       )}
     </span>
   ))

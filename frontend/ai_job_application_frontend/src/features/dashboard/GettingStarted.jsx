@@ -59,6 +59,12 @@ export function GettingStarted({ done = {} }) {
           <CardDescription>
             {finished} of {required.length} steps done — about 10 minutes in total.
           </CardDescription>
+          <div className="mt-3 h-2 w-full max-w-xs rounded-full bg-muted" aria-hidden="true">
+            <div
+              className="bg-brand h-full rounded-full transition-all"
+              style={{ width: `${(finished / required.length) * 100}%` }}
+            />
+          </div>
         </div>
         <Button variant="ghost" size="icon" onClick={hide} aria-label="Hide getting started">
           <X />

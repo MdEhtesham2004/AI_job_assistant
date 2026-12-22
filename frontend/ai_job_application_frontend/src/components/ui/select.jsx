@@ -5,8 +5,8 @@ export function Select({ className, children, ...props }) {
   return (
     <select
       className={cn(
-        'flex h-9 w-full rounded-md border bg-card px-3 py-1 text-sm shadow-xs',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'flex h-10 w-full rounded-lg border border-input bg-card px-3 py-1 text-sm',
+        'focus-visible:border-ring focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/20',
         className,
       )}
       {...props}

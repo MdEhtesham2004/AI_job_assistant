@@ -7,7 +7,7 @@ export function DiffText({ before, after, showRemoved = false }) {
       {diffWords(before ?? '', after ?? '').map((part, index) => {
         if (part.type === 'added') {
           return (
-            <mark key={index} className="rounded bg-success/20 px-0.5 text-foreground">
+            <mark key={index} className="rounded-sm bg-success/20 px-0.5 text-foreground">
               {part.text}
             </mark>
           )

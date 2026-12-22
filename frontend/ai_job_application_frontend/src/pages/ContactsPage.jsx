@@ -306,7 +306,7 @@ function ContactRow({ contact }) {
   return (
     <li
       className={cn(
-        'rounded-lg border bg-card p-4 text-sm',
+        'rounded-xl border bg-card p-4 text-sm shadow-card',
         contact.last_emailed_at && 'border-success/50 bg-success/5',
       )}
     >
@@ -506,7 +506,7 @@ function DoNotContact() {
         {entries.length === 0 ? (
           <p className="text-muted-foreground">Nobody on the list.</p>
         ) : (
-          <ul className="divide-y rounded-md border">
+          <ul className="divide-y rounded-xl border bg-card shadow-card">
             {entries.map((entry) => (
               <li key={entry.id} className="flex items-center justify-between gap-2 px-3 py-2">
                 <span>

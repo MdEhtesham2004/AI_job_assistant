@@ -13,7 +13,7 @@ import { closestBullet, fromEditForm, matchingJob, toEditForm } from '@/features
 import { cn } from '@/lib/utils'
 
 const linkClass =
-  'inline-flex h-9 items-center gap-2 rounded-md border bg-card px-4 text-sm font-medium hover:bg-accent [&_svg]:size-4'
+  'inline-flex h-9 items-center gap-2 rounded-lg border bg-card px-4 text-sm font-semibold shadow-card hover:border-primary/40 hover:bg-accent [&_svg]:size-4'
 
 export default function TailoredResumePage() {
   const { jobId } = useParams()
@@ -132,7 +132,7 @@ function Comparison({ data }) {
   return (
     <>
       <p className="mb-4 text-sm text-muted-foreground">
-        <mark className="rounded bg-success/20 px-1 text-foreground">Highlighted</mark> = new
+        <mark className="rounded-sm bg-success/20 px-1 text-foreground">Highlighted</mark> = new
         wording · <span className="font-semibold text-primary">Blue skills</span> = mentioned in the
         job.
       </p>

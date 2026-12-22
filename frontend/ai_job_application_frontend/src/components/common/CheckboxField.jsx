@@ -7,7 +7,7 @@ export function CheckboxField({ label, description, registration, ...props }) {
       <input
         id={id}
         type="checkbox"
-        className="mt-0.5 size-4 rounded border accent-primary"
+        className="mt-0.5 size-4 rounded-sm border accent-primary"
         {...registration}
         {...props}
       />

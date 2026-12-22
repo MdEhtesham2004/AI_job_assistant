@@ -149,7 +149,10 @@ function Board({ items }) {
             </h2>
             <ul className="space-y-2">
               {cards.map((a) => (
-                <li key={a.id} className="rounded-md border bg-card p-3 text-sm shadow-xs">
+                <li
+                  key={a.id}
+                  className="rounded-lg border bg-card p-3 text-sm shadow-card transition-shadow hover:shadow-raised"
+                >
                   <Link
                     to={`/applications/${a.id}`}
                     className="font-medium hover:text-primary hover:underline"

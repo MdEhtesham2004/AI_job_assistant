@@ -31,8 +31,29 @@ describe('JobsPage', () => {
       'href',
       'https://abctech.com/careers/1',
     )
-    expect(screen.getByRole('tab', { name: /Inbox/ })).toHaveTextContent('3') // new + saved
-    expect(screen.getByRole('tab', { name: /Skipped/ })).toHaveTextContent('3')
+    expect(screen.getByRole('tab', { name: /All/ })).toHaveTextContent('3') // new + saved
+    expect(screen.getByRole('tab', { name: /Hidden/ })).toHaveTextContent('3')
+    expect(screen.getAllByRole('tab')).toHaveLength(3)
+    expect(screen.queryByText('New')).not.toBeInTheDocument() // no "New" badge on every row
+  })
+
+  it('opens old links on the matching tab and keeps extra filters behind a button', async () => {
+    const fetchMock = mockApi({ 'GET /jobs': page([makeJob()]), 'GET /jobs/counts': COUNTS })
+    renderWithProviders(<JobsPage />, { route: '/jobs?state=archived&remote=1' })
+    await screen.findByText('React Native Developer')
+
+    expect(screen.getByRole('tab', { name: /Hidden/ })).toHaveAttribute('aria-selected', 'true')
+    const listCall = () =>
+      String(fetchMock.mock.calls.filter(([u]) => String(u).includes('/jobs?')).at(-1)[0])
+    expect(listCall()).toContain('state=skipped')
+    // One active filter: the panel starts open and the button counts it.
+    expect(screen.getByRole('button', { name: 'Filters · 1' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+    await userEvent.click(screen.getByLabelText('Remote only'))
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    expect(screen.queryByLabelText('Location')).not.toBeInTheDocument()
   })
 
   it('exports the current tab as CSV', async () => {
@@ -52,8 +73,8 @@ describe('JobsPage', () => {
     renderWithProviders(<JobsPage />, { route: '/jobs?state=saved&page=2' })
     await screen.findByText('React Native Developer')
 
-    await userEvent.click(screen.getByLabelText('with descriptions'))
-    await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }))
+    await userEvent.click(screen.getByRole('button', { name: 'More' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Export CSV with descriptions' }))
 
     await vi.waitFor(() => expect(createObjectURL).toHaveBeenCalled())
     const url = String(fetchMock.mock.calls.find(([u]) => String(u).includes('export.csv'))[0])
@@ -62,7 +83,7 @@ describe('JobsPage', () => {
     expect(url).not.toContain('page=') // every page is exported
   })
 
-  it('sends filters to the API and skips a job', async () => {
+  it('sends filters to the API and hides a job', async () => {
     const fetchMock = mockApi({
       'GET /jobs': page([makeJob()]),
       'GET /jobs/counts': COUNTS,
@@ -84,7 +105,7 @@ describe('JobsPage', () => {
       expect(last).toContain('q=react')
     })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Skip React Native Developer' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Hide React Native Developer' }))
     await vi.waitFor(() => {
       const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')
       expect(JSON.parse(patch[1].body)).toEqual({ state: 'skipped' })
