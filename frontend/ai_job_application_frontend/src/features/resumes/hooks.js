@@ -51,6 +51,7 @@ export function useActivateVersion() {
     onSuccess: () => {
       toast.success('Active resume changed.')
       queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all() })
+      queryClient.invalidateQueries({ queryKey: queryKeys.jobs.all() }) // scores follow the resume
     },
     onError: (error) => toast.error(error.message),
   })
@@ -63,6 +64,7 @@ export function useDeleteVersion() {
     onSuccess: () => {
       toast.success('Resume version deleted.')
       queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all() })
+      queryClient.invalidateQueries({ queryKey: queryKeys.jobs.all() }) // scores follow the resume
     },
     onError: (error) => toast.error(error.message),
   })

@@ -142,7 +142,7 @@ export function useFetchDescription(jobId, runningTaskId) {
 // ---------- match scores (Phase 9, on demand) ----------
 
 /** Follow one background task and refresh all job data when it finishes. */
-function useFollowTask(taskId, { onSuccess } = {}) {
+function useFollowTask(taskId, { onSuccess, onFailure } = {}) {
   const queryClient = useQueryClient()
   const task = useTaskPolling(taskId).data
   const status = task?.status
@@ -150,6 +150,7 @@ function useFollowTask(taskId, { onSuccess } = {}) {
     if (!task || isActive(task)) return
     queryClient.invalidateQueries({ queryKey: queryKeys.jobs.all() })
     if (status === 'succeeded') onSuccess?.(task)
+    else onFailure?.(task)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- react once per finished task
   }, [task?.id, status])
   return task
@@ -182,14 +183,21 @@ export function useAnalysisSummary(filters, { enabled = true } = {}) {
   })
 }
 
-/** "Score all" for a view; `onDone` runs after the batch task has finished. */
-export function useAnalyzeBatch({ onDone } = {}) {
+/** "Score all" for a view; `onDone` runs after the batch task has finished, `onStop` when
+ * it ends any other way (start refused, nothing to score, task failed). */
+export function useAnalyzeBatch({ onDone, onStop } = {}) {
   const mutation = useMutation({
     mutationFn: jobsApi.analyzeBatch,
     onSuccess: (started) => {
-      if (!started.task_id) toast.info('Everything here already has a match score.')
+      if (!started.task_id) {
+        toast.info('Everything here already has a match score.')
+        onStop?.()
+      }
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => {
+      toast.error(error.message)
+      onStop?.()
+    },
   })
   const task = useFollowTask(mutation.data?.task_id ?? null, {
     onSuccess: (finished) => {
@@ -198,6 +206,7 @@ export function useAnalyzeBatch({ onDone } = {}) {
       else toast.success(`Scored ${r.scored} job${r.scored === 1 ? '' : 's'}.`)
       onDone?.(finished)
     },
+    onFailure: () => onStop?.(),
   })
   return {
     start: (filters) => mutation.mutate(filters),

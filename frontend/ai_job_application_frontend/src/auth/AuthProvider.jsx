@@ -42,7 +42,7 @@ export function AuthProvider({ children }) {
     () =>
       tokenStore.onSessionEnded(() => {
         clearSession()
-        toast.info('Your session has ended. Please sign in again.')
+        toast.info('Your session has ended. Please sign in again.', { id: 'session-ended' })
       }),
     [clearSession],
   )
