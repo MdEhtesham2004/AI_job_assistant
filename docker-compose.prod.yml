@@ -5,6 +5,7 @@
 #
 # Web app: http://<host>:${WEB_PORT}. HTTPS: add -f docker-compose.https.yml (DEPLOYMENT.md).
 # Only `web` is published; the API, database, Redis and Gotenberg stay on the internal network.
+# Fixed container names (findmyjobs-<service>): a service cannot be scaled to more than one copy.
 
 name: ai-job-platform-prod
 
@@ -33,6 +34,7 @@ x-backend: &backend
 
 services:
   web:
+    container_name: findmyjobs-web
     image: ai-job-platform-web:${APP_VERSION:-0.1.0}
     build:
       context: ./frontend/ai_job_application_frontend
@@ -47,11 +49,13 @@ services:
 
   # One-shot: bring the database schema up to date, then exit (api waits for it).
   migrate:
+    container_name: findmyjobs-migrate
     <<: *backend
     command: ["alembic", "upgrade", "head"]
     restart: "no"
 
   api:
+    container_name: findmyjobs-api
     <<: *backend
     build:
       context: ./backend
@@ -71,6 +75,7 @@ services:
         condition: service_healthy
 
   worker:
+    container_name: findmyjobs-worker
     <<: *backend
     command:
       ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "default,ai,pdf,email",
@@ -86,6 +91,7 @@ services:
 
   # Exactly one scheduler: scheduled emails, reply polling, saved searches.
   beat:
+    container_name: findmyjobs-beat
     <<: *backend
     command:
       ["celery", "-A", "app.workers.celery_app", "beat", "-l", "info",
@@ -97,6 +103,7 @@ services:
         condition: service_completed_successfully
 
   postgres:
+    container_name: findmyjobs-postgres
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -112,6 +119,7 @@ services:
     restart: unless-stopped
 
   redis:
+    container_name: findmyjobs-redis
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
@@ -124,11 +132,13 @@ services:
     restart: unless-stopped
 
   gotenberg:
+    container_name: findmyjobs-gotenberg
     image: gotenberg/gotenberg:8
     restart: unless-stopped
 
   # Daily database dump + files archive, kept BACKUP_KEEP_DAYS days (backend/scripts).
   backup:
+    container_name: findmyjobs-backup
     image: postgres:16-alpine
     entrypoint: ["/bin/sh", "/scripts/backup.sh"]
     environment:
