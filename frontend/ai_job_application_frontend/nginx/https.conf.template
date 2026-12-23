@@ -57,7 +57,11 @@ server {
     location /api/ {
         limit_req zone=api burst=60 nodelay;
         limit_req_status 429;
-        proxy_pass ${BACKEND_URL};
+        # Look the backend up again every 10 s (Docker's DNS): a fixed proxy_pass keeps the
+        # api's start-up IP, so a restarted api gave 502 until nginx restarted (2026-12-22).
+        resolver 127.0.0.11 valid=10s ipv6=off;
+        set $backend ${BACKEND_URL};
+        proxy_pass $backend;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
