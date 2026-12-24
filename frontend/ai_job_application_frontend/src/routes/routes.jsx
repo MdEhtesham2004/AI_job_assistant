@@ -24,6 +24,7 @@ import HomePage from '@/pages/HomePage'
 import JobDetailPage from '@/pages/JobDetailPage'
 import JobSearchPage from '@/pages/JobSearchPage'
 import JobsPage from '@/pages/JobsPage'
+import { PrivacyPage, TermsPage } from '@/pages/LegalPages'
 import LoginPage from '@/pages/LoginPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import OutboxPage from '@/pages/OutboxPage'
@@ -48,6 +49,9 @@ export const routes = [
   {
     errorElement: <RouteErrorPage />,
     children: [
+      // Public for everyone, signed in or not (Google OAuth consent screen links here).
+      { path: 'privacy', element: <PrivacyPage /> },
+      { path: 'terms', element: <TermsPage /> },
       {
         element: (
           <GuestOnly>

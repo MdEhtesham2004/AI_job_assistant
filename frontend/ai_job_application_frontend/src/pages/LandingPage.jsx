@@ -814,6 +814,12 @@ export default function LandingPage() {
             <Link to="/register" className="hover:text-primary">
               Create account
             </Link>
+            <Link to="/privacy" className="hover:text-primary">
+              Privacy
+            </Link>
+            <Link to="/terms" className="hover:text-primary">
+              Terms
+            </Link>
           </nav>
           <p className="text-muted-foreground sm:col-span-2">
             © {new Date().getFullYear()} FindMyJobs
