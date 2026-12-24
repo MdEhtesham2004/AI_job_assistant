@@ -17,6 +17,10 @@ services:
       - ./frontend/ai_job_application_frontend/nginx/https.conf.template:/etc/nginx/templates/default.conf.template:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro
       - certbot_www:/var/www/certbot:ro
+    # Port 80 only redirects to https://127.0.0.1, whose name the certificate cannot match,
+    # so the base http check always failed (2026-12-23); test the HTTPS server itself.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider --no-check-certificate https://127.0.0.1/ || exit 1"]
 
   # Renews the certificate (twice a day; certbot only acts when it is due).
   certbot:
