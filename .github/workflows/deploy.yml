@@ -33,11 +33,15 @@ jobs:
       - name: Deploy over SSH
         env:
           SSH_KEY: ${{ secrets.VM_SSH_KEY }}
-          KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
-          VM: ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}
+          # Not secret (anyone can read them from the server): kept here, not in pasted
+          # secrets, after a pasted VM_KNOWN_HOSTS gave "Host key verification failed".
+          VM: opc@150.230.143.204
+          KNOWN_HOSTS: 150.230.143.204 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDM88mKZGfQZ4qNHNaxfDAeR8CFWZ3rsBq2aQEyU5bq0
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # Public fingerprint only; expected SHA256:6nBUc8hnvvJuqCyVkqIvuSJ/pOxQqN4vFz8ImQUxBV8
+          ssh-keygen -lf ~/.ssh/deploy_key || { echo "VM_SSH_KEY is not a valid private key"; exit 1; }
           # No command given: the key's forced command on the VM does git pull + scripts/deploy.sh.
           ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o ServerAliveInterval=30 "$VM"
