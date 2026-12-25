@@ -404,6 +404,62 @@ def test_saved_search_run_notifies_only_about_new_jobs(
     assert [r["saved_search_id"] for r in runs] == [saved_id, saved_id]
 
 
+def test_new_search_is_answered_from_the_shared_catalog(
+    app: FastAPI, client: TestClient, migrated_database: str, settings: Settings, tmp_path: Path
+) -> None:
+    """Phase 25: jobs someone already fetched answer a similar search without a JSearch call."""
+    catalog = settings.model_copy(update={"job_catalog_min_results": 3})
+    _, first = make_user(client, migrated_database, "a@example.com")
+    _, second = make_user(client, migrated_database, "b@example.com")
+    source = FakeJobSource([make_job(n) for n in range(1, 5)])
+    _search_and_run(app, client, catalog, tmp_path, first, source, location="Hyderabad")
+    assert len(source.queries) == 1
+
+    # Another user, other words for the same role: answered from the catalog.
+    run = _search_and_run(
+        app,
+        client,
+        catalog,
+        tmp_path,
+        second,
+        source,
+        keywords="react native developer",
+        location="hyderabad",
+    )
+    assert len(source.queries) == 1
+    assert run["query"]["from_catalog"] is True
+    assert (run["results_count"], run["new_jobs_count"]) == (4, 4)
+    assert run["can_load_more"] is True  # Load more asks JSearch
+    (hits,) = db(
+        migrated_database,
+        "SELECT count(*) FROM provider_calls WHERE cached AND query->>'catalog' = 'true'",
+    )[0]
+    assert hits == 1  # shown to the admin as a free cache hit
+
+    # "Fetch fresh jobs" asks JSearch; so does a search the catalog cannot answer.
+    _search_and_run(app, client, catalog, tmp_path, second, source, fresh=True)
+    _search_and_run(app, client, catalog, tmp_path, second, source, location="Pune")
+    _search_and_run(app, client, catalog, tmp_path, second, source, remote_only=True)
+    assert len(source.queries) == 4
+
+
+def test_scheduled_search_is_not_answered_with_jobs_the_user_already_has(
+    app: FastAPI, client: TestClient, migrated_database: str, settings: Settings, tmp_path: Path
+) -> None:
+    catalog = settings.model_copy(update={"job_catalog_min_results": 2})
+    _, user = make_user(client, migrated_database, "a@example.com")
+    saved_id = client.post(
+        SAVED, json={"name": "RN", "keywords": "React Native"}, headers=user
+    ).json()["id"]
+    source = FakeJobSource([make_job(1), make_job(2), make_job(3)])
+
+    for _ in range(2):
+        started = client.post(f"{SAVED}/{saved_id}/run", headers=user).json()
+        assert _work(app, catalog, started["task_id"], tmp_path, source) is Outcome.SUCCEEDED
+
+    assert len(source.queries) == 2  # its own earlier results did not stop the second call
+
+
 def test_scheduler_starts_only_due_searches(
     client: TestClient, migrated_database: str, settings: Settings
 ) -> None:

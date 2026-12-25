@@ -37,6 +37,8 @@ class JobSearchRequest(BaseModel):
     date_posted: DatePosted = "week"
     # JSearch pages of ~10 jobs fetched at once (more results, more quota).
     num_pages: int = Field(default=1, ge=1, le=MAX_PAGES_PER_REQUEST)
+    # Phase 25: skip jobs already in the shared catalog and ask JSearch (costs a request).
+    fresh: bool = False
 
     _clean_text = field_validator("keywords", "location")(_clean)
 

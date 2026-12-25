@@ -7,6 +7,7 @@ Dedupe, in order:
 """
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -111,3 +112,20 @@ async def store_results(
         new_for_user += is_new
     catalog_after = await JobRepository(session).count()
     return StoreResult(added, new_for_user, catalog_after - catalog_before)
+
+
+async def link_catalog_results(
+    session: AsyncSession, user_id: uuid.UUID, run_id: uuid.UUID, jobs: Sequence[Job]
+) -> StoreResult:
+    """Phase 25: a search answered from the catalog — link the jobs to the user and the run."""
+    user_jobs = UserJobRepository(session, owner_id=user_id)
+    runs = JobSearchRunRepository(session, owner_id=user_id)
+    rank = await runs.result_count(run_id)
+    added = new_for_user = 0
+    for job in jobs:
+        is_new = await user_jobs.link(job.id)
+        if await runs.add_result(run_id, job.id, rank + 1, is_new=is_new):
+            rank += 1
+            added += 1
+            new_for_user += is_new
+    return StoreResult(added, new_for_user, 0)

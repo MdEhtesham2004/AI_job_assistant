@@ -4,12 +4,20 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.models.analysis import JobAnalysis
-from app.models.enums import JobSource, JobStatus, JobVisibility, UserJobState
+from app.models.enums import (
+    ContactSource,
+    ContactVerification,
+    JobSource,
+    JobStatus,
+    JobVisibility,
+    UserJobState,
+)
 from app.models.jobs import Job, JobSearchResult, JobSearchRun, SavedSearch, UserJob
+from app.models.outreach import Contact
 from app.repositories.base import BaseRepository, OwnedRepository
 
 # "Inbox" view: everything the user has not put away.
@@ -26,6 +34,90 @@ class JobRepository(BaseRepository[Job]):
     async def by_external_id(self, source: JobSource, external_id: str) -> Job | None:
         result: Job | None = await self.session.scalar(
             select(Job).where(Job.source == source, Job.external_id == external_id)
+        )
+        return result
+
+    async def catalog_matches(
+        self,
+        *,
+        keywords: str,
+        location: str | None,
+        country: str | None,
+        remote_only: bool,
+        posted_since: datetime,
+        seen_since: datetime,
+        limit: int,
+    ) -> Sequence[Job]:
+        """Phase 25: active public JSearch jobs that match a search, best match first.
+        `seen_since`: JSearch returned the job this recently, so it is likely still open."""
+        query = func.plainto_tsquery("english", keywords)
+        stmt = select(Job).where(
+            Job.source == JobSource.JSEARCH,
+            Job.visibility == JobVisibility.PUBLIC,
+            Job.status == JobStatus.ACTIVE,
+            Job.search_tsv.bool_op("@@")(query),
+            func.coalesce(Job.posted_at, Job.first_seen_at) >= posted_since,
+            Job.last_seen_at >= seen_since,
+        )
+        if country:
+            stmt = stmt.where(func.lower(Job.country) == country.lower())
+        if remote_only:
+            stmt = stmt.where(Job.is_remote.is_(True))
+        if location:
+            pattern = f"%{_escape_like(location)}%"
+            stmt = stmt.where(
+                or_(
+                    Job.location.ilike(pattern, escape="\\"),
+                    Job.city.ilike(pattern, escape="\\"),
+                )
+            )
+        rows = await self.session.scalars(
+            stmt.order_by(
+                func.ts_rank(Job.search_tsv, query).desc(), Job.posted_at.desc().nulls_last()
+            ).limit(limit)
+        )
+        return rows.all()
+
+    async def shared_posts(
+        self, *, user_id: uuid.UUID, keywords: str, posted_since: datetime, limit: int
+    ) -> Sequence[Job]:
+        """Phase 25: LinkedIn hiring posts other users fetched (stored as their private jobs)
+        that match a keyword and gave a usable email — newest first, one job per post."""
+        query = func.plainto_tsquery("english", keywords)
+        has_email = exists().where(
+            Contact.job_id == Job.id,
+            Contact.user_id == Job.created_by_user_id,
+            Contact.source == ContactSource.LINKEDIN_POST,
+            Contact.verification != ContactVerification.INVALID,
+        )
+        first_per_post = (
+            select(Job.id)
+            .distinct(Job.apply_url)
+            .where(
+                Job.source == JobSource.LINKEDIN_POST,
+                Job.created_by_user_id != user_id,
+                Job.apply_url.is_not(None),
+                Job.search_tsv.bool_op("@@")(query),
+                func.coalesce(Job.posted_at, Job.first_seen_at) >= posted_since,
+                has_email,
+            )
+            .order_by(Job.apply_url, Job.first_seen_at)
+        )
+        rows = await self.session.scalars(
+            select(Job)
+            .where(Job.id.in_(first_per_post))
+            .order_by(func.coalesce(Job.posted_at, Job.first_seen_at).desc())
+            .limit(limit)
+        )
+        return rows.all()
+
+    async def private_post_by_url(self, user_id: uuid.UUID, url: str) -> Job | None:
+        result: Job | None = await self.session.scalar(
+            select(Job).where(
+                Job.source == JobSource.LINKEDIN_POST,
+                Job.created_by_user_id == user_id,
+                Job.apply_url == url,
+            )
         )
         return result
 
@@ -89,6 +181,14 @@ class UserJobRepository(OwnedRepository[UserJob]):
             self.scoped().where(UserJob.job_id == job_id)
         )
         return result
+
+    async def linked_ids(self, job_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
+        rows = await self.session.scalars(
+            select(UserJob.job_id).where(
+                UserJob.user_id == self.owner_id, UserJob.job_id.in_(job_ids)
+            )
+        )
+        return set(rows.all())
 
     async def link(self, job_id: uuid.UUID) -> bool:
         """Add the job to the user's list. True if it is new for this user."""

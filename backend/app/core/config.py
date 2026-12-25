@@ -172,10 +172,19 @@ class Settings(BaseSettings):
 
     # --- Paid data APIs: cost control (Phase 14) ---
     # Identical searches within this window reuse stored results (shared by all users).
-    jsearch_cache_hours: float = Field(default=12, ge=0)
+    jsearch_cache_hours: float = Field(default=24, ge=0)
     apify_cache_hours: float = Field(default=24, ge=0)
     # A keyword fetched (for real) this recently is searched for the last 24 h only.
     apify_recent_hours: float = Field(default=48, ge=0)
+    # Phase 25: answer from the shared catalog first; the paid API only when it has too few.
+    # A search is served from the catalog when it has at least this many matches (0 = off).
+    job_catalog_min_results: int = Field(default=10, ge=0)
+    # Only jobs JSearch returned this recently (likely still open) count as catalog matches.
+    job_catalog_seen_hours: float = Field(default=48, ge=1)
+    # Recruiter posts other users fetched are reused when at least this many match (0 = off).
+    recruiter_catalog_min_posts: int = Field(default=5, ge=0)
+    # A recruiter emailed by this many users in 7 days is not offered to more (0 = no cap).
+    recruiter_weekly_user_cap: int = Field(default=3, ge=0)
     # Optional Apify spending cap per run (pay-per-event actors; 0 = no cap sent).
     apify_max_charge_usd: float = Field(default=0, ge=0)
     # Price estimates for Admin › Analytics (your plan's prices; 0 = show units only).

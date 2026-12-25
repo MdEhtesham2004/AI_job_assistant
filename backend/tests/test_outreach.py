@@ -425,6 +425,80 @@ def test_linkedin_posts_become_private_jobs_with_pending_contacts(
     )
 
 
+HIRING_DETAILS = {
+    "is_hiring": True,
+    "job_title": "React Native Developer",
+    "company": "ABC Technologies",
+    "location": "Pune",
+    "contact_name": "Priya",
+}
+
+
+def _discover(app, client, settings, tmp_path, headers, posts):  # type: ignore[no-untyped-def]
+    client.patch(
+        f"{API}/users/me/settings", json={"linkedin_source_enabled": True}, headers=headers
+    )
+    task_id = client.post(
+        f"{API}/contacts/discover",
+        json={"keyword": "React Native", "max_posts": 20},
+        headers=headers,
+    ).json()["task_id"]
+    assert (
+        _work(app, settings, task_id, tmp_path, post_source=posts, domain_checker=FakeDomains())
+        is Outcome.SUCCEEDED
+    )
+    return client.get(f"{API}/tasks/{task_id}", headers=headers).json()["result"]
+
+
+@respx.mock
+def test_hiring_posts_other_users_fetched_are_shared_without_apify(
+    app: FastAPI, client: TestClient, migrated_database: str, settings: Settings, tmp_path: Path
+) -> None:
+    """Phase 25: a post fetched once serves everyone; private data is never shared."""
+    shared = settings.model_copy(
+        update={"recruiter_catalog_min_posts": 1, "recruiter_weekly_user_cap": 1}
+    )
+    _, a = _setup(app, client, migrated_database, settings, tmp_path)
+    _, b = make_user(client, migrated_database, "b@example.com")
+    _, d = make_user(client, migrated_database, "d@example.com")
+    respx.post(AI_URL).side_effect = [chat_response(HIRING_DETAILS)]
+    posts = FakePosts([_post(1, HIRING)])
+    _discover(app, client, shared, tmp_path, a, posts)
+    (a_contact,) = client.get(f"{API}/contacts", headers=a).json()["items"]
+    a_job = a_contact["job"]["id"]
+    # A's own additions and decisions stay A's.
+    client.post(f"{API}/contacts", json={"email": "private@acme.com", "job_id": a_job}, headers=a)
+    client.patch(f"{API}/contacts/{a_contact['id']}", json={"approval": "approved"}, headers=a)
+
+    result = _discover(app, client, shared, tmp_path, b, posts)
+
+    assert len(posts.queries) == 1  # no Apify call for B
+    assert (result["shared_posts"], result["new_contacts"], result["jobs"]) == (1, 1, 1)
+    (contact,) = client.get(f"{API}/contacts", headers=b).json()["items"]
+    assert contact["email"] == "priya.hr@gmail.com" and contact["approval"] == "pending"
+    assert contact["source_url"] == "https://www.linkedin.com/posts/p1"
+    assert contact["job"]["id"] != a_job and contact["job"]["title"] == "React Native Developer"
+    assert _discover(app, client, shared, tmp_path, b, posts)["known_posts"] == 1
+
+    # A emailed Priya this week: with a cap of 1 user, she is not offered to more people.
+    application = client.post(
+        f"{API}/jobs/{a_job}/applications",
+        json={"channel": "email", "contact_id": a_contact["id"]},
+        headers=a,
+    ).json()
+    db(
+        migrated_database,
+        "INSERT INTO emails (user_id, application_id, direction, email_type, from_address, "
+        "to_address, subject, body_text, status, sent_at) SELECT user_id, id, 'outbound', "
+        "'application', 'a@gmail.com', 'priya.hr@gmail.com', 's', 'b', 'sent', now() "
+        "FROM applications WHERE id = :id",
+        id=application["id"],
+    )
+    capped = _discover(app, client, shared, tmp_path, d, posts)
+    assert (capped["capped"], capped["new_contacts"]) == (1, 0)
+    assert client.get(f"{API}/contacts", headers=d).json()["total"] == 0
+
+
 def test_manual_contacts_verification_and_do_not_contact(
     app: FastAPI, client: TestClient, migrated_database: str, settings: Settings, tmp_path: Path
 ) -> None:
