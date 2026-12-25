@@ -135,6 +135,9 @@ class ResumeService:
 
     async def activate(self, version_id: uuid.UUID) -> ResumeVersion:
         version = await self.get_version(version_id)
+        if version.parse_status is not ParseStatus.PARSED:
+            # Every feature reads the active version's parsed data: an unparsed one breaks them.
+            raise ConflictError("Wait until the resume is parsed.", code="RESUME_NOT_PARSED")
         resume = await self.resumes.get(version.resume_id)
         if resume is None:  # pragma: no cover - versions always belong to the owner's resume
             raise NotFoundError("Resume version not found.")

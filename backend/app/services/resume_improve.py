@@ -58,8 +58,42 @@ def ungrounded_facts(improved: ParsedResume, original: ParsedResume, source_text
     return problems
 
 
+def dropped_facts(improved: ParsedResume, original: ParsedResume) -> list[str]:
+    """Content of `original` that `improved` lost. Empty = nothing dropped.
+
+    A rewrite may only reword: lost skills, entries or bullets lower the ATS score
+    (found 2026-12-25: improved versions scored below their source).
+    """
+    problems: list[str] = []
+    kept = {_norm(skill) for skill in improved.skills}
+    problems += [f"skill '{s}'" for s in original.skills if _norm(s) and _norm(s) not in kept]
+    for label, before, after in (
+        ("job", original.experience, improved.experience),
+        ("project", original.projects, improved.projects),
+        ("education entry", original.education, improved.education),
+        ("certification", original.certifications, improved.certifications),
+    ):
+        if len(after) < len(before):
+            problems.append(f"{len(before) - len(after)} {label}(s)")
+    for old, new in zip(original.experience, improved.experience, strict=False):
+        if len(new.highlights) < len(old.highlights):
+            problems.append(f"bullet points of '{old.title}, {old.company}'")
+    for old_project, new_project in zip(original.projects, improved.projects, strict=False):
+        tech = {_norm(t) for t in new_project.technologies}
+        problems += [
+            f"technology '{t}' of project '{old_project.name}'"
+            for t in old_project.technologies
+            if _norm(t) and _norm(t) not in tech
+        ]
+    return problems
+
+
 def resume_text(resume: ParsedResume) -> str:
-    """Plain text of a structured resume (stored as the version's text_content)."""
+    """Plain text of a structured resume (stored as the version's text_content).
+
+    Holds everything the PDF shows: the ATS score is computed from this text, so a detail
+    left out here (project technologies, education details) lowers the score.
+    """
     lines = [resume.name or "", resume.headline or ""]
     lines.append(" | ".join(v for v in [resume.email, resume.phone, resume.location] if v))
     lines += resume.links
@@ -70,18 +104,22 @@ def resume_text(resume: ParsedResume) -> str:
     if resume.experience:
         lines += ["", "EXPERIENCE"]
         for job in resume.experience:
-            lines.append(f"{job.title}, {job.company} ({_dates(job.start, job.end)})")
+            where = ", ".join(v for v in [job.company, job.location] if v)
+            lines.append(f"{job.title}, {where} ({_dates(job.start, job.end)})")
             lines += [f"- {item}" for item in job.highlights]
     if resume.projects:
         lines += ["", "PROJECTS"]
         for project in resume.projects:
-            lines.append(f"{project.name}: {project.description}")
+            tech = f" ({', '.join(project.technologies)})" if project.technologies else ""
+            lines.append(f"{project.name}{tech}: {project.description}")
     if resume.education:
         lines += ["", "EDUCATION"]
         for school in resume.education:
             lines.append(
                 f"{school.degree}, {school.institution} ({_dates(school.start, school.end)})"
             )
+            if school.details:
+                lines.append(school.details)
     if resume.certifications:
         lines += ["", "CERTIFICATIONS", *resume.certifications]
     return "\n".join(lines).strip()

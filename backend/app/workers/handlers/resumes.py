@@ -6,7 +6,7 @@ from typing import Any
 
 from app.core.errors import AppError, ExternalServiceError
 from app.integrations.storage import make_key
-from app.models.enums import ParseStatus, ResumeKind
+from app.models.enums import NotificationSeverity, ParseStatus, ResumeKind
 from app.models.resumes import ResumeAtsReport, ResumeVersion
 from app.prompts import resumes as prompts
 from app.prompts.resumes import AtsAnalysis, LinkedInSummary, ParsedResume
@@ -16,8 +16,14 @@ from app.repositories.resumes import (
     ResumeVersionRepository,
 )
 from app.services.ai import AiService
+from app.services.notifications import notify
 from app.services.resume_files import PDF_MIME
-from app.services.resume_improve import render_html, resume_text, ungrounded_facts
+from app.services.resume_improve import (
+    dropped_facts,
+    render_html,
+    resume_text,
+    ungrounded_facts,
+)
 from app.workers.runner import TaskContext, handler
 
 MAX_ITEMS = 5
@@ -110,10 +116,7 @@ async def resume_parse(ctx: TaskContext) -> dict[str, Any]:
     }
 
 
-@handler("resume_ats", "ATS analysis", link="/resumes")
-async def resume_ats(ctx: TaskContext) -> dict[str, Any]:
-    version = await _version(ctx)
-    await ctx.progress(10)
+async def _run_ats(ctx: TaskContext, version: ResumeVersion) -> ResumeAtsReport:
     result = await _ai(ctx).complete_json(
         user_id=ctx.user_id,
         task_type="resume_ats",
@@ -122,7 +125,7 @@ async def resume_ats(ctx: TaskContext) -> dict[str, Any]:
         output=AtsAnalysis,
     )
     data = result.data
-    report = await ResumeAtsReportRepository(ctx.session, owner_id=_owner(ctx)).add(
+    return await ResumeAtsReportRepository(ctx.session, owner_id=_owner(ctx)).add(
         ResumeAtsReport(
             resume_version_id=version.id,
             ats_score=_score(data.ats_score),
@@ -135,6 +138,13 @@ async def resume_ats(ctx: TaskContext) -> dict[str, Any]:
             prompt_version=prompts.ATS_VERSION,
         )
     )
+
+
+@handler("resume_ats", "ATS analysis", link="/resumes")
+async def resume_ats(ctx: TaskContext) -> dict[str, Any]:
+    version = await _version(ctx)
+    await ctx.progress(10)
+    report = await _run_ats(ctx, version)
     return {
         "version_id": str(version.id),
         "report_id": str(report.id),
@@ -156,8 +166,9 @@ async def resume_improve(ctx: TaskContext) -> dict[str, Any]:
     source_text = source.text_content or ""
 
     improved: ParsedResume | None = None
-    problems: list[str] = []
-    for attempt in range(2):  # one retry when the AI adds facts
+    added: list[str] = []
+    dropped: list[str] = []
+    for attempt in range(2):  # one retry when the AI adds or drops facts
         await ctx.progress(10 + attempt * 30)
         result = await _ai(ctx).complete_json(
             user_id=ctx.user_id,
@@ -176,23 +187,25 @@ async def resume_improve(ctx: TaskContext) -> dict[str, Any]:
                 "links": original.links,
             }
         )
-        problems = ungrounded_facts(candidate, original, source_text)
-        if not problems:
+        added = ungrounded_facts(candidate, original, source_text)
+        dropped = dropped_facts(candidate, original)
+        if not added and not dropped:
             improved = candidate
             break
         messages = [
             *messages,
             {"role": "assistant", "content": result.data.model_dump_json()},
-            prompts.improve_retry_message(problems),
+            prompts.improve_retry_message(added, dropped),
         ]
     if improved is None:
-        raise ResumeTaskError(
-            "The AI kept adding facts that are not in your resume ("
-            + ", ".join(problems[:5])
-            + "). Nothing was saved — please try again."
+        what = (
+            "adding facts that are not in your resume (" + ", ".join(added[:5]) + ")"
+            if added
+            else "leaving out parts of your resume (" + ", ".join(dropped[:5]) + ")"
         )
+        raise ResumeTaskError(f"The AI kept {what}. Nothing was saved — please try again.")
 
-    await ctx.progress(70)
+    await ctx.progress(60)
     html = render_html(improved)
     pdf = await ctx.services.gotenberg.html_to_pdf(html)
     file_name = f"{PurePath(source.file_name).stem}-improved.pdf"
@@ -219,9 +232,25 @@ async def resume_improve(ctx: TaskContext) -> dict[str, Any]:
             content_html=html,
         )
     )
+    # Score the new version right away, so it can be compared with its source.
+    await ctx.progress(95)
+    new_report = await _run_ats(ctx, version)
+    if new_report.ats_score < report.ats_score:
+        notify(
+            ctx.session,
+            _owner(ctx),
+            type="resume_score_dropped",
+            title=f"Version {version.version_no} scored lower than the version it came from",
+            body=f"ATS score {new_report.ats_score} vs {report.ats_score}. Keep the higher one "
+            "active, or improve again.",
+            link="/resumes",
+            severity=NotificationSeverity.WARNING,
+        )
     return {
         "version_id": str(version.id),
         "version_no": version.version_no,
+        "ats_score": new_report.ats_score,
+        "previous_ats_score": report.ats_score,
         "file": {
             "key": stored.key,
             "name": file_name,
