@@ -250,6 +250,7 @@ def test_new_upload_keeps_old_versions_and_active_can_be_switched(
     overview = client.get(API, headers=user).json()
     assert overview["active_version_id"] == second["id"]
     assert [v["is_active"] for v in overview["versions"]] == [True, False]
+    assert all(v["download_url"] for v in overview["versions"])  # Phase 24: download from list
     assert client.get(f"{API}/versions/{first['id']}", headers=user).status_code == 200
 
 

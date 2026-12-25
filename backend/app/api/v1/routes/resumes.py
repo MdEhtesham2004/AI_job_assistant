@@ -27,7 +27,7 @@ def service(request: Request, db: DbSession, user: ApprovedUser) -> ResumeServic
     )
 
 
-def to_summary(view: VersionView) -> ResumeVersionSummary:
+def to_summary(view: VersionView, settings: Settings) -> ResumeVersionSummary:
     v = view.version
     return ResumeVersionSummary(
         id=v.id,
@@ -42,6 +42,7 @@ def to_summary(view: VersionView) -> ResumeVersionSummary:
         is_active=view.is_active,
         ats_score=view.ats_score,
         created_at=v.created_at,
+        download_url=file_url(v, settings),
     )
 
 
@@ -56,13 +57,15 @@ def file_url(version: ResumeVersion, settings: Settings) -> str:
 
 
 @router.get("", response_model=ResumeOverview, summary="Your resume and all its versions")
-async def overview(request: Request, db: DbSession, user: ApprovedUser) -> ResumeOverview:
+async def overview(
+    request: Request, db: DbSession, user: ApprovedUser, settings: SettingsDep
+) -> ResumeOverview:
     resume, views = await service(request, db, user).overview()
     return ResumeOverview(
         resume_id=resume.id if resume else None,
         title=resume.title if resume else None,
         active_version_id=resume.active_version_id if resume else None,
-        versions=[to_summary(v) for v in views],
+        versions=[to_summary(v, settings) for v in views],
     )
 
 
@@ -78,7 +81,7 @@ async def upload(
     # Read one byte past the limit: enough to reject large files without loading them whole.
     data = await file.read(settings.resume_max_bytes + 1)
     view, task = await service(request, db, user).upload(file.filename or "resume", data)
-    return ResumeUploaded(version=to_summary(view), task_id=task.id)
+    return ResumeUploaded(version=to_summary(view, settings), task_id=task.id)
 
 
 @router.get(
@@ -95,9 +98,8 @@ async def version_detail(
 ) -> ResumeVersionDetail:
     view, report, active = await service(request, db, user).detail(version_id)
     return ResumeVersionDetail(
-        **to_summary(view).model_dump(),
+        **to_summary(view, settings).model_dump(),
         parsed=view.version.parsed,
-        download_url=file_url(view.version, settings),
         ats_report=AtsReportRead.model_validate(report) if report else None,
         active_tasks=[
             ActiveTask(id=t.id, type=t.type, status=t.status, progress=t.progress) for t in active

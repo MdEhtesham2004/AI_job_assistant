@@ -61,11 +61,12 @@ async def list_contacts(
     source: ContactSource | None = None,
     job_id: uuid.UUID | None = None,
     q: Annotated[str | None, Query(max_length=100)] = None,
+    emailed: bool | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> Page[ContactRead]:
     views, total = await service(request, db, user).list(
-        ContactFilters(approval=approval, source=source, job_id=job_id, q=q),
+        ContactFilters(approval=approval, source=source, job_id=job_id, q=q, emailed=emailed),
         page=page,
         page_size=page_size,
     )
@@ -80,11 +81,11 @@ async def list_contacts(
         )
         .group_by(Email.to_address)
     )
-    emailed = {address.lower(): sent for address, sent in rows.all()}
+    sent_at = {address.lower(): sent for address, sent in rows.all()}
     return Page(
         items=[
             to_read(v.contact, v.job, v.blocked).model_copy(
-                update={"last_emailed_at": emailed.get(v.contact.email.lower())}
+                update={"last_emailed_at": sent_at.get(v.contact.email.lower())}
             )
             for v in views
         ],
@@ -108,9 +109,10 @@ async def export_contacts(
     source: ContactSource | None = None,
     job_id: uuid.UUID | None = None,
     q: Annotated[str | None, Query(max_length=100)] = None,
+    emailed: bool | None = None,
 ) -> Response:
     content = await service(request, db, user).export_csv(
-        ContactFilters(approval=approval, source=source, job_id=job_id, q=q)
+        ContactFilters(approval=approval, source=source, job_id=job_id, q=q, emailed=emailed)
     )
     name = f"contacts-{datetime.now(UTC):%Y-%m-%d}.csv"
     return Response(
