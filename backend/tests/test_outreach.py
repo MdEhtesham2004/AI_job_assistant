@@ -594,6 +594,16 @@ def test_draft_approve_send_once_and_mark_applied(
     listed = client.get(f"{API}/contacts", headers=user).json()["items"]
     assert [c["last_emailed_at"] is not None for c in listed if c["id"] == contact["id"]] == [True]
 
+    # Phase 24 tabs: "Emailed" lists it; "not emailed" (Ready to email) no longer does.
+    def ids(**params: str) -> list[str]:
+        found = client.get(f"{API}/contacts", params=params, headers=user).json()["items"]
+        return [c["id"] for c in found]
+
+    assert contact["id"] in ids(emailed="true")
+    assert contact["id"] not in ids(emailed="false", approval="approved")
+    counts = client.get(f"{API}/contacts/counts", headers=user).json()["counts"]
+    assert counts["emailed"] == 1 and counts["ready"] == counts["approved"] - 1
+
 
 @respx.mock
 def test_send_is_blocked_by_do_not_contact_and_retry_goes_back_to_draft(

@@ -20,6 +20,7 @@ class ResumeVersionSummary(BaseModel):
     is_active: bool
     ats_score: int | None
     created_at: datetime
+    download_url: str  # Phase 24: download straight from the versions list
 
 
 class ResumeOverview(BaseModel):
@@ -55,7 +56,6 @@ class ActiveTask(BaseModel):
 
 class ResumeVersionDetail(ResumeVersionSummary):
     parsed: dict[str, Any] | None
-    download_url: str
     ats_report: AtsReportRead | None
     active_tasks: list[ActiveTask]
 

@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import ColumnElement, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,6 +41,17 @@ class ContactFilters:
     source: ContactSource | None = None
     job_id: uuid.UUID | None = None
     q: str | None = None
+    emailed: bool | None = None  # Phase 24: True = you already sent this address an email
+
+
+def _emailed() -> ColumnElement[bool]:
+    """An email was sent from this account to the contact's address (citext: any case)."""
+    return exists().where(
+        Email.user_id == Contact.user_id,
+        Email.direction == EmailDirection.OUTBOUND,
+        Email.sent_at.is_not(None),
+        Email.to_address == Contact.email,
+    )
 
 
 class ContactRepository(OwnedRepository[Contact]):
@@ -72,6 +83,8 @@ class ContactRepository(OwnedRepository[Contact]):
             query = query.where(Contact.source == filters.source)
         if filters.job_id:
             query = query.where(Contact.job_id == filters.job_id)
+        if filters.emailed is not None:
+            query = query.where(_emailed() if filters.emailed else ~_emailed())
         if filters.q:
             pattern = f"%{_escape_like(filters.q.strip())}%"
             query = query.where(
@@ -95,6 +108,21 @@ class ContactRepository(OwnedRepository[Contact]):
         counts = {value.value: 0 for value in ContactApproval}
         for approval, count in rows.all():
             counts[ContactApproval(approval).value] = count
+        # Phase 24 tabs: "Emailed" (any approval) and "Ready to email" (approved, not emailed).
+        counts["emailed"] = (
+            await self.session.scalar(
+                select(func.count()).select_from(Contact).where(self._owned(), _emailed())
+            )
+            or 0
+        )
+        counts["ready"] = (
+            await self.session.scalar(
+                select(func.count())
+                .select_from(Contact)
+                .where(self._owned(), Contact.approval == ContactApproval.APPROVED, ~_emailed())
+            )
+            or 0
+        )
         return counts
 
 
