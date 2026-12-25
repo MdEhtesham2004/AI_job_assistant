@@ -12,6 +12,7 @@ export function makeVersion(overrides = {}) {
     is_active: true,
     ats_score: 72,
     created_at: '2026-10-02T10:00:00Z',
+    download_url: '/api/v1/files/asha.pdf?sig=x',
     ...overrides,
   }
 }

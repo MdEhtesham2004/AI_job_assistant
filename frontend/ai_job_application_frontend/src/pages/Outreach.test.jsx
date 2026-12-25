@@ -151,6 +151,32 @@ describe('ContactsPage', () => {
     expect(within(fresh).queryByText(/^Emailed /)).not.toBeInTheDocument()
   })
 
+  it('keeps emailed contacts in their own tab', async () => {
+    const fetchMock = mockApi({
+      'GET /contacts': page([]),
+      'GET /contacts/counts': {
+        counts: { pending: 1, approved: 3, rejected: 0, ready: 2, emailed: 1 },
+        total: 4,
+      },
+      'GET /do-not-contact': [],
+      'GET /users/me/settings': { linkedin_source_enabled: false },
+    })
+    renderWithProviders(<ContactsPage />)
+    const listUrls = () =>
+      fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => /\/contacts\?/.test(url))
+
+    await vi.waitFor(() => expect(listUrls().at(-1)).toContain('approval=pending'))
+    expect(await screen.findByRole('tab', { name: /Ready to email\s*2/ })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: /Emailed\s*1/ }))
+    await vi.waitFor(() => expect(listUrls().at(-1)).toContain('emailed=true'))
+    expect(listUrls().at(-1)).not.toContain('approval=')
+    expect(await screen.findByText('You have not emailed anyone yet.')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: /Ready to email/ }))
+    await vi.waitFor(() => expect(listUrls().at(-1)).toMatch(/approval=approved.*emailed=false/))
+  })
+
   it('shows the evidence and approves a contact', async () => {
     const fetchMock = mockApi({
       'GET /contacts': page([makeContact()]),

@@ -18,6 +18,7 @@ describe('SavedSearchesPage', () => {
       'GET /saved-searches': [
         makeSaved(),
         makeSaved({ id: 's2', name: 'Weekly', schedule_cron: '15 7 * * 2', is_active: false }),
+        makeSaved({ id: 's3', name: 'Recruiters', kind: 'linkedin' }), // own tab
       ],
       'PATCH /saved-searches/s1': () => jsonResponse(makeSaved({ is_active: false })),
       'POST /saved-searches/s1/run': { task_id: 't', run_id: 'r' },
@@ -27,6 +28,8 @@ describe('SavedSearchesPage', () => {
     expect(await screen.findByText(/Every day at 08:00/)).toBeInTheDocument()
     expect(screen.getByText(/Tue at 07:15/)).toBeInTheDocument() // custom cron in plain words
     expect(screen.getByText('Paused')).toBeInTheDocument()
+    expect(screen.queryByText('Recruiters')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /appear in My jobs/ })).toHaveAttribute('href', '/jobs')
 
     await userEvent.click(screen.getByRole('button', { name: 'Pause RN Hyderabad' }))
     await vi.waitFor(() => expect(bodyOf(fetchMock, 'PATCH')).toEqual({ is_active: false }))
@@ -43,9 +46,9 @@ describe('SavedSearchesPage', () => {
       'POST /saved-searches': () => jsonResponse(makeSaved(), { status: 201 }),
     })
     renderWithProviders(<SavedSearchesPage />)
-    await screen.findByText(/No saved searches yet/)
+    await screen.findByText(/No job searches yet/)
 
-    await userEvent.click(screen.getByRole('button', { name: 'New saved search' }))
+    await userEvent.click(screen.getByRole('button', { name: 'New job search' }))
     await userEvent.type(screen.getByLabelText('Name'), 'Remote RN')
     await userEvent.type(screen.getByLabelText('Keywords'), 'React Native')
     await userEvent.selectOptions(screen.getByLabelText('Schedule'), 'custom')
@@ -66,7 +69,7 @@ describe('SavedSearchesPage', () => {
         kind: 'jobs',
       }),
     )
-    expect(screen.queryByLabelText('What to fetch')).not.toBeInTheDocument() // not allowed
+    expect(screen.queryByLabelText('What to fetch')).not.toBeInTheDocument() // the tab fixes it
   })
 
   it('builds a schedule from chosen days and asks for at least one day', async () => {
@@ -75,9 +78,9 @@ describe('SavedSearchesPage', () => {
       'POST /saved-searches': () => jsonResponse(makeSaved(), { status: 201 }),
     })
     renderWithProviders(<SavedSearchesPage />)
-    await screen.findByText(/No saved searches yet/)
+    await screen.findByText(/No job searches yet/)
 
-    await userEvent.click(screen.getByRole('button', { name: 'New saved search' }))
+    await userEvent.click(screen.getByRole('button', { name: 'New job search' }))
     await userEvent.type(screen.getByLabelText('Name'), 'Twice a week')
     await userEvent.type(screen.getByLabelText('Keywords'), 'React Native')
     await userEvent.selectOptions(screen.getByLabelText('Schedule'), 'custom')
@@ -94,7 +97,7 @@ describe('SavedSearchesPage', () => {
     await vi.waitFor(() => expect(bodyOf(fetchMock, 'POST').schedule_cron).toBe('0 10 * * 1,4'))
   })
 
-  it('schedules recruiter emails when the admin allows it, and shows an admin pause', async () => {
+  it('the recruiter tab creates recruiter searches and shows an admin pause', async () => {
     const fetchMock = mockApi({
       'GET /saved-searches': [
         makeSaved({
@@ -105,18 +108,16 @@ describe('SavedSearchesPage', () => {
           paused_reason: 'Recruiter-email searches were turned off by an admin.',
         }),
       ],
-      'GET /users/me/settings': { linkedin_schedule_allowed: true },
       'GET /usage': { max_posts_per_fetch: 15 }, // admin cap
       'POST /saved-searches': () => jsonResponse(makeSaved(), { status: 201 }),
     })
-    renderWithProviders(<SavedSearchesPage />)
+    renderWithProviders(<SavedSearchesPage kind="linkedin" />)
 
-    expect(await screen.findByText('Recruiter emails')).toBeInTheDocument()
+    expect(await screen.findByText('RN emails')).toBeInTheDocument()
     expect(screen.getByText(/turned off by an admin/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Run now' })).toBeDisabled()
 
-    await userEvent.click(screen.getByRole('button', { name: 'New saved search' }))
-    await userEvent.selectOptions(await screen.findByLabelText('What to fetch'), 'linkedin')
+    await userEvent.click(screen.getByRole('button', { name: 'New recruiter search' }))
     expect(screen.queryByLabelText('Location')).not.toBeInTheDocument()
     const posts = screen.getByLabelText('Posts per fetch')
     await vi.waitFor(() =>

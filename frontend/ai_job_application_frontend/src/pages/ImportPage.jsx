@@ -111,7 +111,7 @@ export default function ImportPage() {
                   Open Jobs
                 </Link>
                 {result.kind === 'leads' && (
-                  <Link to="/contacts?approval=pending" className="text-primary hover:underline">
+                  <Link to="/contacts?tab=pending" className="text-primary hover:underline">
                     Review contacts
                   </Link>
                 )}

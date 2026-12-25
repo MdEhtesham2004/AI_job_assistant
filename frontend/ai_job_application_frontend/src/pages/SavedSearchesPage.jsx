@@ -1,5 +1,6 @@
 import { Pause, Pencil, Play, Plus, Trash, Zap } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { PageHeader } from '@/components/common/PageHeader'
@@ -17,8 +18,29 @@ import {
 } from '@/features/jobs/hooks'
 import { formatDateTime, formatRelative } from '@/lib/format'
 
-export default function SavedSearchesPage() {
-  const searches = useSavedSearches()
+// Phase 24: job searches and recruiter searches get their own tab; the tab fixes the kind.
+const KINDS = {
+  jobs: {
+    title: 'Find jobs automatically',
+    description: 'Searches that run on a schedule and add new jobs to My jobs.',
+    results: { to: '/jobs', label: 'New jobs appear in My jobs' },
+    newLabel: 'New job search',
+    empty: 'No job searches yet. Create one, or use “Save as scheduled search” on Find jobs.',
+  },
+  linkedin: {
+    title: 'Recruiter searches',
+    description:
+      'Searches that read LinkedIn hiring posts on a schedule and add recruiter contacts for you to review. Nothing is emailed automatically.',
+    results: { to: '/contacts?tab=pending', label: 'New contacts appear in Outreach › Contacts' },
+    newLabel: 'New recruiter search',
+    empty: 'No recruiter searches yet.',
+  },
+}
+
+export default function SavedSearchesPage({ kind = 'jobs' }) {
+  const copy = KINDS[kind]
+  const all = useSavedSearches()
+  const searches = { ...all, data: all.data?.filter((saved) => saved.kind === kind) }
   const update = useUpdateSavedSearch()
   const run = useRunSavedSearch()
   const remove = useDeleteSavedSearch()
@@ -34,15 +56,20 @@ export default function SavedSearchesPage() {
   return (
     <>
       <PageHeader
-        title="Saved searches"
-        description="Searches that run on a schedule and notify you when they find new jobs."
+        title={copy.title}
+        description={copy.description}
         actions={
           <Button onClick={() => setEditing({})}>
             <Plus />
-            New saved search
+            {copy.newLabel}
           </Button>
         }
       />
+      <p className="-mt-4 mb-4 text-sm">
+        <Link to={copy.results.to} className="font-medium text-primary hover:underline">
+          {copy.results.label} →
+        </Link>
+      </p>
 
       <Card>
         <CardContent className="p-0">
@@ -54,9 +81,7 @@ export default function SavedSearchesPage() {
               <li className="px-5 py-8 text-center text-destructive">{searches.error.message}</li>
             )}
             {searches.data?.length === 0 && (
-              <li className="px-5 py-8 text-center text-muted-foreground">
-                No saved searches yet. Create one, or use “Save as scheduled search” on Find jobs.
-              </li>
+              <li className="px-5 py-8 text-center text-muted-foreground">{copy.empty}</li>
             )}
             {searches.data?.map((saved) => (
               <li
@@ -71,7 +96,6 @@ export default function SavedSearchesPage() {
                     >
                       {saved.is_active && !saved.paused_reason ? 'Active' : 'Paused'}
                     </Badge>
-                    {saved.kind === 'linkedin' && <Badge variant="outline">Recruiter emails</Badge>}
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {saved.kind === 'linkedin'
@@ -132,6 +156,7 @@ export default function SavedSearchesPage() {
         <SavedSearchDialog
           open
           saved={editing.id ? editing : undefined}
+          kind={kind}
           onClose={() => setEditing(null)}
         />
       )}

@@ -62,6 +62,7 @@ export function makeSaved(overrides = {}) {
     experience: null,
     remote_only: false,
     country: 'in',
+    kind: 'jobs',
     schedule_cron: '0 8 * * *',
     is_active: true,
     last_run_at: null,

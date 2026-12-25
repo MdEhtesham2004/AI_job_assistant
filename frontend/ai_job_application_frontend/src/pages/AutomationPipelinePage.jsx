@@ -8,7 +8,7 @@ export default function AutomationPipelinePage() {
   return (
     <>
       <PageHeader
-        title="Apply pipeline"
+        title="Prepare applications"
         description="Scores jobs, prepares resumes and cover letters, and drafts the emails. Drafts wait in Outreach › Outbox for your approval."
         actions={
           <Link to="/settings" className="text-sm text-primary hover:underline">

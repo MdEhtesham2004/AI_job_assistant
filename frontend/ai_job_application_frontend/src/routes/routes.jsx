@@ -7,6 +7,7 @@ import AdminUsersPage from '@/pages/admin/AdminUsersPage'
 import AnalyticsPage from '@/pages/admin/AnalyticsPage'
 import AuditLogPage from '@/pages/admin/AuditLogPage'
 import AutomationPipelinePage from '@/pages/AutomationPipelinePage'
+import AutomationsOverviewPage from '@/pages/AutomationsOverviewPage'
 import DigestPage from '@/pages/DigestPage'
 import ImportPage from '@/pages/ImportPage'
 import InterviewPage from '@/pages/InterviewPage'
@@ -92,13 +93,14 @@ export const routes = [
           {
             element: <SectionLayout section="automations" />,
             children: [
+              { path: 'automations', element: <AutomationsOverviewPage /> },
               { path: 'automations/searches', element: <SavedSearchesPage /> },
+              { path: 'automations/recruiters', element: <SavedSearchesPage kind="linkedin" /> },
               { path: 'automations/pipeline', element: <AutomationPipelinePage /> },
               { path: 'automations/digest', element: <DigestPage /> },
             ],
           },
           // Phase 20: saved searches moved to Automations (old links keep working).
-          { path: 'automations', element: <Navigate to="/automations/searches" replace /> },
           { path: 'jobs/saved', element: <Navigate to="/automations/searches" replace /> },
           {
             element: <SectionLayout section="prepare" />,

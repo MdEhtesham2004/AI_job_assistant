@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 
 import { PageHeader } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -11,7 +11,10 @@ import { formatDateTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 export default function OutboxPage() {
-  const [tab, setTab] = useState('drafts')
+  // ?tab=sent etc. (Contacts links to Sent); unknown values fall back to drafts.
+  const [params, setParams] = useSearchParams()
+  const tab = OUTBOX_TABS.some((t) => t.key === params.get('tab')) ? params.get('tab') : 'drafts'
+  const setTab = (key) => setParams({ tab: key })
   const statuses = OUTBOX_TABS.find((t) => t.key === tab).statuses
   const outbox = useOutbox({ status: statuses, page_size: 100 })
   const summary = useOutboxSummary().data

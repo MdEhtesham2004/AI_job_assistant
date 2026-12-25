@@ -295,7 +295,7 @@ describe('Jobs › Import', () => {
     expect(await screen.findByText('Imported LinkedIn leads (3 rows)')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Review contacts' })).toHaveAttribute(
       'href',
-      '/contacts?approval=pending',
+      '/contacts?tab=pending',
     )
     const [, init] = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/imports/legacy'))
     expect(init.body.get('file').name).toBe('leads.csv')
