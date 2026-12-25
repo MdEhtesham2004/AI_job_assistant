@@ -79,7 +79,12 @@ export default function ResumesPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={activate.isPending}
+                    disabled={activate.isPending || version.parse_status !== 'parsed'}
+                    title={
+                      version.parse_status !== 'parsed'
+                        ? 'Available once the resume is read'
+                        : undefined
+                    }
                     onClick={() => activate.mutate(version.id)}
                   >
                     Set active

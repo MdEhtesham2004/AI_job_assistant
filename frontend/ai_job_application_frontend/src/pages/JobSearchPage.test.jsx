@@ -39,7 +39,7 @@ describe('JobSearchPage', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Mobile Engineer' }))
     expect(screen.getByLabelText('Location')).toHaveValue('Hyderabad')
-    await userEvent.selectOptions(screen.getByLabelText('Experience'), 'under_3_years_experience')
+    expect(screen.queryByLabelText('Experience')).not.toBeInTheDocument()
     await userEvent.click(screen.getByLabelText('Remote jobs only'))
     await userEvent.selectOptions(screen.getByLabelText('Results'), '2')
     await userEvent.click(screen.getByRole('button', { name: 'Search jobs' }))
@@ -54,7 +54,7 @@ describe('JobSearchPage', () => {
     expect(JSON.parse(post[1].body)).toEqual({
       keywords: 'Mobile Engineer',
       location: 'Hyderabad',
-      experience: 'under_3_years_experience',
+      experience: null,
       remote_only: true,
       country: 'in',
       date_posted: 'week',

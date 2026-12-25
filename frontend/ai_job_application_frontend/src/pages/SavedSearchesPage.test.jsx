@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -25,7 +25,7 @@ describe('SavedSearchesPage', () => {
     renderWithProviders(<SavedSearchesPage />)
 
     expect(await screen.findByText(/Every day at 08:00/)).toBeInTheDocument()
-    expect(screen.getByText(/Custom: 15 7 \* \* 2/)).toBeInTheDocument()
+    expect(screen.getByText(/Tue at 07:15/)).toBeInTheDocument() // custom cron in plain words
     expect(screen.getByText('Paused')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Pause RN Hyderabad' }))
@@ -49,7 +49,8 @@ describe('SavedSearchesPage', () => {
     await userEvent.type(screen.getByLabelText('Name'), 'Remote RN')
     await userEvent.type(screen.getByLabelText('Keywords'), 'React Native')
     await userEvent.selectOptions(screen.getByLabelText('Schedule'), 'custom')
-    await userEvent.type(screen.getByLabelText('Cron schedule'), '30 7 * * 1-5')
+    await userEvent.selectOptions(screen.getByLabelText('Repeat'), 'weekdays')
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '07:30' } })
     await userEvent.click(screen.getByLabelText('Remote jobs only'))
     await userEvent.click(screen.getByRole('button', { name: 'Create' }))
 
@@ -66,6 +67,31 @@ describe('SavedSearchesPage', () => {
       }),
     )
     expect(screen.queryByLabelText('What to fetch')).not.toBeInTheDocument() // not allowed
+  })
+
+  it('builds a schedule from chosen days and asks for at least one day', async () => {
+    const fetchMock = mockApi({
+      'GET /saved-searches': [],
+      'POST /saved-searches': () => jsonResponse(makeSaved(), { status: 201 }),
+    })
+    renderWithProviders(<SavedSearchesPage />)
+    await screen.findByText(/No saved searches yet/)
+
+    await userEvent.click(screen.getByRole('button', { name: 'New saved search' }))
+    await userEvent.type(screen.getByLabelText('Name'), 'Twice a week')
+    await userEvent.type(screen.getByLabelText('Keywords'), 'React Native')
+    await userEvent.selectOptions(screen.getByLabelText('Schedule'), 'custom')
+    await userEvent.selectOptions(screen.getByLabelText('Repeat'), 'days')
+    await userEvent.click(screen.getByLabelText('Mon')) // checked by default: now off
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    expect(await screen.findByText('Choose at least one day.')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByLabelText('Mon'))
+    await userEvent.click(screen.getByLabelText('Thu'))
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '10:00' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    await vi.waitFor(() => expect(bodyOf(fetchMock, 'POST').schedule_cron).toBe('0 10 * * 1,4'))
   })
 
   it('schedules recruiter emails when the admin allows it, and shows an admin pause', async () => {

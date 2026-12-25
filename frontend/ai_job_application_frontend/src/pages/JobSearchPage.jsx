@@ -12,12 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
-import {
-  DATE_POSTED_OPTIONS,
-  describeQuery,
-  EXPERIENCE_OPTIONS,
-  PAGE_OPTIONS,
-} from '@/features/jobs/api'
+import { DATE_POSTED_OPTIONS, describeQuery, PAGE_OPTIONS } from '@/features/jobs/api'
 import { RunStatusBadge } from '@/features/jobs/components/JobBadges'
 import { SavedSearchDialog } from '@/features/jobs/components/SavedSearchDialog'
 import { useUsage } from '@/features/dashboard/api'
@@ -50,7 +45,6 @@ export default function JobSearchPage() {
     defaultValues: {
       keywords: '',
       location: '',
-      experience: '',
       date_posted: 'week',
       num_pages: 1,
       remote_only: false,
@@ -105,16 +99,6 @@ export default function JobSearchPage() {
                   registration={register('location')}
                   error={errors.location}
                 />
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="search-experience">Experience</Label>
-                  <Select id="search-experience" {...register('experience')}>
-                    {EXPERIENCE_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="search-date">Posted</Label>
                   <Select id="search-date" {...register('date_posted')}>

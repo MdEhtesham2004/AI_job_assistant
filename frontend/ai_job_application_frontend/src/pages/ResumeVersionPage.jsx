@@ -71,7 +71,10 @@ function VersionDetail({ version }) {
               Download
             </a>
             {!version.is_active && (
-              <Button onClick={() => activate.mutate(version.id)} disabled={activate.isPending}>
+              <Button
+                onClick={() => activate.mutate(version.id)}
+                disabled={activate.isPending || version.parse_status !== 'parsed'}
+              >
                 <FileCheck />
                 Set active
               </Button>

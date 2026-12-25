@@ -56,22 +56,24 @@ export function PrivacyPage() {
     <LegalLayout title="Privacy Policy">
       <p>
         FindMyJobs (&quot;we&quot;, &quot;the app&quot;, at findmyjobs.online) is a job-search
-        assistant. This policy explains what data the app stores, why, who it is shared with,
-        and how you can export or delete it.
+        assistant. This policy explains what data the app stores, why, who it is shared with, and
+        how you can export or delete it.
       </p>
 
       <section>
         <h2>What we store</h2>
         <ul>
-          <li>Your account: name, email address and a hashed password (never the password itself).</li>
           <li>
-            What you add or create in the app: resumes and their versions, jobs and job
-            descriptions, applications, cover letters, contacts, saved searches, interview
-            practice transcripts and notes.
+            Your account: name, email address and a hashed password (never the password itself).
           </li>
           <li>
-            Mock interviews: the transcript text only. Audio is streamed to the voice service
-            during the session and is not stored by us.
+            What you add or create in the app: resumes and their versions, jobs and job
+            descriptions, applications, cover letters, contacts, saved searches, interview practice
+            transcripts and notes.
+          </li>
+          <li>
+            Mock interviews: the transcript text only. Audio is streamed to the voice service during
+            the session and is not stored by us.
           </li>
           <li>
             If you connect Gmail: your Gmail address, the access tokens Google gives us (stored
@@ -86,7 +88,9 @@ export function PrivacyPage() {
 
       <section>
         <h2>Gmail and Google user data</h2>
-        <p>Connecting Gmail is optional. If you connect it, the app asks Google for two permissions:</p>
+        <p>
+          Connecting Gmail is optional. If you connect it, the app asks Google for two permissions:
+        </p>
         <ul>
           <li>
             <b>Send email</b> (<code>gmail.send</code>): to send the application and outreach emails
@@ -95,18 +99,18 @@ export function PrivacyPage() {
           </li>
           <li>
             <b>Read email</b> (<code>gmail.readonly</code>): to detect replies and bounces in the
-            email threads the app itself started, so it can update your application status. The
-            app does not search, read or store other emails in your mailbox.
+            email threads the app itself started, so it can update your application status. The app
+            does not search, read or store other emails in your mailbox.
           </li>
         </ul>
         <p>
           To classify a reply (for example interview invitation or rejection), its text and the
-          email it answers are sent to our AI provider (listed below). We do not use Gmail data
-          for advertising, we do not sell it, and we do not use it to train AI models.
+          email it answers are sent to our AI provider (listed below). We do not use Gmail data for
+          advertising, we do not sell it, and we do not use it to train AI models.
         </p>
         <p>
-          FindMyJobs&apos;s use and transfer of information received from Google APIs to any
-          other app will adhere to the{' '}
+          FindMyJobs&apos;s use and transfer of information received from Google APIs to any other
+          app will adhere to the{' '}
           <a href="https://developers.google.com/terms/api-services-user-data-policy">
             Google API Services User Data Policy
           </a>
@@ -135,8 +139,8 @@ export function PrivacyPage() {
         <ul>
           <li>
             <b>OpenAI</b> and <b>Google Gemini</b>: AI features (job scoring, resume and cover
-            letter writing, reply classification) and the voice interviewer. They receive the
-            text or audio needed for the request.
+            letter writing, reply classification) and the voice interviewer. They receive the text
+            or audio needed for the request.
           </li>
           <li>
             <b>Google (Gmail API)</b>: sending emails and reading replies, if you connect Gmail.
@@ -157,8 +161,8 @@ export function PrivacyPage() {
         <h2>Security</h2>
         <p>
           All traffic uses HTTPS. Passwords are hashed and Gmail tokens are encrypted at rest.
-          Access to the servers is restricted. No system is perfectly secure, but we work to
-          protect your data.
+          Access to the servers is restricted. No system is perfectly secure, but we work to protect
+          your data.
         </p>
       </section>
 
@@ -197,8 +201,8 @@ export function TermsPage() {
   return (
     <LegalLayout title="Terms of Service">
       <p>
-        These terms apply to your use of FindMyJobs at findmyjobs.online. By creating an account
-        you accept them. If you do not agree, please do not use the app.
+        These terms apply to your use of FindMyJobs at findmyjobs.online. By creating an account you
+        accept them. If you do not agree, please do not use the app.
       </p>
 
       <section>
@@ -226,10 +230,10 @@ export function TermsPage() {
       <section>
         <h2>Your content and emails</h2>
         <p>
-          You own what you upload and create. You give us permission to process it only to
-          provide the app to you, as described in the <Link to="/privacy">Privacy Policy</Link>.
-          Emails are sent from your own Gmail account, only after you approve them, and you are
-          responsible for their content and recipients.
+          You own what you upload and create. You give us permission to process it only to provide
+          the app to you, as described in the <Link to="/privacy">Privacy Policy</Link>. Emails are
+          sent from your own Gmail account, only after you approve them, and you are responsible for
+          their content and recipients.
         </p>
       </section>
 
@@ -237,16 +241,16 @@ export function TermsPage() {
         <h2>AI-generated content</h2>
         <p>
           Scores, resumes, cover letters, replies and interview feedback are generated with AI and
-          can be wrong or incomplete. Review everything before you use or send it. The app does
-          not guarantee interviews, offers or any job outcome.
+          can be wrong or incomplete. Review everything before you use or send it. The app does not
+          guarantee interviews, offers or any job outcome.
         </p>
       </section>
 
       <section>
         <h2>Third-party services</h2>
         <p>
-          Job listings and contacts come from third-party sources and may be outdated or
-          inaccurate. Those services have their own terms.
+          Job listings and contacts come from third-party sources and may be outdated or inaccurate.
+          Those services have their own terms.
         </p>
       </section>
 
@@ -254,9 +258,9 @@ export function TermsPage() {
         <h2>Availability and liability</h2>
         <p>
           The app is provided &quot;as is&quot;, without warranties. We may change, pause or end
-          features or the service at any time. To the extent the law allows, we are not liable
-          for indirect or consequential losses, or for lost data or opportunities, arising from
-          use of the app.
+          features or the service at any time. To the extent the law allows, we are not liable for
+          indirect or consequential losses, or for lost data or opportunities, arising from use of
+          the app.
         </p>
       </section>
 
@@ -270,8 +274,8 @@ export function TermsPage() {
       <section>
         <h2>Changes and contact</h2>
         <p>
-          We may update these terms; the date at the top shows the latest version. Continuing to
-          use the app after a change means you accept it. Questions: {contact}.
+          We may update these terms; the date at the top shows the latest version. Continuing to use
+          the app after a change means you accept it. Questions: {contact}.
         </p>
       </section>
     </LegalLayout>
