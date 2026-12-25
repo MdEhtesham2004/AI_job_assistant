@@ -74,7 +74,7 @@ export function SettingsForm({ settings }) {
       <FormError message={errors.root?.server?.message} />
 
       <Section
-        title="Automations › Daily digest"
+        title="Automations › Daily best matches"
         description="Every morning: your best new matches, scored for you (up to 20 new jobs a day), in the app and — when Gmail is connected — by email to yourself."
       >
         <div className="sm:col-span-2">
@@ -118,8 +118,8 @@ export function SettingsForm({ settings }) {
       </Section>
 
       <Section
-        title="Automations › Apply pipeline"
-        description="Used when you run Automations › Apply pipeline: scores your jobs, prepares the documents and drafts the emails. Nothing is sent until you approve it in the Outbox."
+        title="Automations › Prepare applications"
+        description="Used when you run Automations › Prepare applications: scores your jobs, prepares the documents and drafts the emails. Nothing is sent until you approve it in the Outbox."
       >
         <div className="sm:col-span-2">
           <CheckboxField

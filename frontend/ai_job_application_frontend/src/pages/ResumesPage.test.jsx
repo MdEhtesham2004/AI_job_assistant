@@ -34,6 +34,10 @@ describe('ResumesPage', () => {
       'href',
       '/resumes/v1',
     )
+    expect(screen.getByRole('link', { name: 'Download version 1' })).toHaveAttribute(
+      'href',
+      '/api/v1/files/asha.pdf?sig=x',
+    )
 
     await userEvent.click(screen.getByRole('button', { name: 'Set active' }))
     await vi.waitFor(() =>

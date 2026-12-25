@@ -1,4 +1,4 @@
-import { FileText, LoaderCircle, Mail, PenLine } from 'lucide-react'
+import { Download, FileText, LoaderCircle, Mail, PenLine } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 
@@ -94,7 +94,8 @@ export function DocumentsCard({ jobId, canGenerate }) {
                   rel="noreferrer"
                   className={linkClass}
                 >
-                  PDF
+                  <Download aria-hidden="true" />
+                  Download resume (PDF)
                 </a>
               </>
             )}
@@ -143,7 +144,8 @@ export function DocumentsCard({ jobId, canGenerate }) {
                     rel="noreferrer"
                     className={linkClass}
                   >
-                    PDF
+                    <Download aria-hidden="true" />
+                    Download cover letter (PDF)
                   </a>
                 )}
               </>

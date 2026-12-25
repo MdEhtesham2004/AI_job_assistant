@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { toast } from 'sonner'
 
 import { queryKeys } from '@/api/queryKeys'
+import { useSettings } from '@/features/account/hooks'
 import { isActive } from '@/features/tasks/api'
 import { useTaskPolling } from '@/features/tasks/hooks'
 
@@ -272,8 +273,15 @@ export function useScanText() {
 
 // ---------- saved searches ----------
 
-export function useSavedSearches() {
-  return useQuery({ queryKey: queryKeys.jobs.saved(), queryFn: savedSearchesApi.list })
+export function useSavedSearches({ enabled = true } = {}) {
+  return useQuery({ queryKey: queryKeys.jobs.saved(), queryFn: savedSearchesApi.list, enabled })
+}
+
+/** Phase 24: the Recruiter searches tab shows when the admin allows it or some already exist. */
+export function useRecruiterSearchesVisible(enabled = true) {
+  const allowed = useSettings().data?.linkedin_schedule_allowed
+  const searches = useSavedSearches({ enabled })
+  return Boolean(allowed || searches.data?.some((s) => s.kind === 'linkedin'))
 }
 
 function useSavedMutation(mutationFn, success) {

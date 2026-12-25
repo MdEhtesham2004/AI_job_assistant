@@ -48,19 +48,39 @@ import { ProgressBar } from '@/features/tasks/components/TaskStatusBadge'
 import { formatRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
+// Phase 24: tabs follow the real steps, so already-emailed contacts are kept apart.
 const TABS = [
-  { key: 'pending', label: 'Needs approval' },
-  { key: 'approved', label: 'Approved' },
-  { key: 'rejected', label: 'Rejected' },
-  { key: '', label: 'All' },
+  {
+    key: 'pending',
+    label: 'To review',
+    filters: { approval: 'pending' },
+    empty: 'Nothing waiting for your approval.',
+  },
+  {
+    key: 'ready',
+    label: 'Ready to email',
+    filters: { approval: 'approved', emailed: false },
+    empty: 'No approved contacts waiting for an email.',
+  },
+  {
+    key: 'emailed',
+    label: 'Emailed',
+    filters: { emailed: true },
+    empty: 'You have not emailed anyone yet.',
+  },
+  { key: 'rejected', label: 'Rejected', filters: { approval: 'rejected' } },
+  { key: 'all', label: 'All', filters: {} },
 ]
+// Old links used ?approval=…
+const FROM_APPROVAL = { pending: 'pending', approved: 'ready', rejected: 'rejected', '': 'all' }
 
 export default function ContactsPage() {
   const [params, setParams] = useSearchParams()
-  const approval = params.get('approval') ?? 'pending'
+  const tabKey = params.get('tab') ?? FROM_APPROVAL[params.get('approval')] ?? 'pending'
+  const tab = TABS.find((t) => t.key === tabKey) ?? TABS[0]
   const [q, setQ] = useState('')
   const [adding, setAdding] = useState(false)
-  const contacts = useContacts({ approval, q, page_size: 100 })
+  const contacts = useContacts({ ...tab.filters, q, page_size: 100 })
   const counts = useContactCounts().data
   const exporter = useExportContacts()
 
@@ -73,7 +93,7 @@ export default function ContactsPage() {
           <>
             <Button
               variant="outline"
-              onClick={() => exporter.mutate({ approval, q })}
+              onClick={() => exporter.mutate({ ...tab.filters, q })}
               disabled={exporter.isPending}
               title="Contacts in this tab and search, with company, role, date posted and description"
             >
@@ -94,25 +114,25 @@ export default function ContactsPage() {
 
         <section aria-label="Contacts" className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap gap-x-5 border-b" role="tablist" aria-label="Approval">
-              {TABS.map((tab) => (
+            <div className="flex flex-wrap gap-x-5 border-b" role="tablist" aria-label="Contacts">
+              {TABS.map((t) => (
                 <button
-                  key={tab.key || 'all'}
+                  key={t.key}
                   type="button"
                   role="tab"
-                  aria-selected={approval === tab.key}
-                  onClick={() => setParams(tab.key ? { approval: tab.key } : { approval: '' })}
+                  aria-selected={tab.key === t.key}
+                  onClick={() => setParams({ tab: t.key })}
                   className={cn(
                     '-mb-px border-b-2 pb-2 pt-1 text-sm font-semibold',
-                    approval === tab.key
+                    tab.key === t.key
                       ? 'border-primary text-foreground'
                       : 'border-transparent text-muted-foreground hover:text-foreground',
                   )}
                 >
-                  {tab.label}
+                  {t.label}
                   {counts && (
                     <span className="ml-1.5 text-xs opacity-75">
-                      {tab.key ? counts.counts[tab.key] : counts.total}
+                      {t.key === 'all' ? counts.total : (counts.counts[t.key] ?? 0)}
                     </span>
                   )}
                 </button>
@@ -130,7 +150,7 @@ export default function ContactsPage() {
           {contacts.data?.items.length === 0 && (
             <Card>
               <CardContent className="py-8 text-center text-sm text-muted-foreground">
-                {approval === 'pending' ? 'Nothing waiting for approval.' : 'No contacts here yet.'}
+                {tab.empty ?? 'No contacts here yet.'}
               </CardContent>
             </Card>
           )}
@@ -318,7 +338,9 @@ function ContactRow({ contact }) {
             <VerificationBadge value={contact.verification} />
             {contact.blocked && <Badge variant="destructive">Do not contact</Badge>}
             {contact.last_emailed_at && (
-              <Badge variant="success">Emailed {formatRelative(contact.last_emailed_at)}</Badge>
+              <Link to="/outbox?tab=sent" title="See sent emails in Outbox">
+                <Badge variant="success">Emailed {formatRelative(contact.last_emailed_at)}</Badge>
+              </Link>
             )}
           </p>
           <p className="text-muted-foreground">

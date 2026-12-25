@@ -1,4 +1,4 @@
-import { ChevronRight, FileText, Trash2 } from 'lucide-react'
+import { ChevronRight, Download, FileText, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 
@@ -90,6 +90,15 @@ export default function ResumesPage() {
                     Set active
                   </Button>
                 )}
+                <a
+                  href={version.download_url}
+                  download={version.file_name}
+                  className="inline-flex h-8 items-center gap-1 rounded-md px-3 text-sm font-medium hover:bg-accent"
+                  aria-label={`Download version ${version.version_no}`}
+                >
+                  <Download className="size-4" aria-hidden="true" />
+                  Download
+                </a>
                 <Link
                   to={`/resumes/${version.id}`}
                   className="inline-flex h-8 items-center gap-1 rounded-md px-3 text-sm font-medium hover:bg-accent"

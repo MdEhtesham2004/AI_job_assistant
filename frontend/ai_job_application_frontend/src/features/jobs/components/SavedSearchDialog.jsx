@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
-import { useSettings } from '@/features/account/hooks'
 import { useUsage } from '@/features/dashboard/api'
 import { applyServerErrors } from '@/lib/forms'
 
@@ -23,9 +22,11 @@ const CUSTOM = 'custom'
 const LINKEDIN = 'linkedin'
 const LINKEDIN_CRON = '0 9 * * *'
 
-function initialValues(saved, prefill) {
+function initialValues(saved, prefill, newKind) {
   const source = saved ?? prefill ?? {}
-  const cron = saved?.schedule_cron ?? SCHEDULE_PRESETS[0].cron
+  const kind = saved?.kind ?? newKind
+  const cron =
+    saved?.schedule_cron ?? (kind === LINKEDIN ? LINKEDIN_CRON : SCHEDULE_PRESETS[0].cron)
   const preset = SCHEDULE_PRESETS.some((p) => p.cron === cron)
   // A custom schedule the builder cannot show stays editable as raw cron (advanced).
   const built = preset ? null : parseCron(cron)
@@ -45,7 +46,7 @@ function initialValues(saved, prefill) {
     custom_days: built?.days ?? ['1'],
     custom_hours: built?.hours ?? 4,
     custom_cron: preset || built ? '' : cron,
-    kind: saved?.kind ?? 'jobs',
+    kind,
     posted_limit: saved?.posted_limit ?? '24h',
     max_posts: saved?.max_posts ?? 25,
   }
@@ -61,11 +62,13 @@ function customCron(values) {
   })
 }
 
-/** Create or edit a saved search. `prefill` copies the current search form. */
-export function SavedSearchDialog({ open, onClose, saved, prefill }) {
+/**
+ * Create or edit a saved search. `prefill` copies the current search form.
+ * Phase 24: `kind` (jobs | linkedin) comes from the page's tab; it is fixed once created.
+ */
+export function SavedSearchDialog({ open, onClose, saved, prefill, kind: newKind = 'jobs' }) {
   const create = useCreateSavedSearch()
   const update = useUpdateSavedSearch()
-  const linkedinAllowed = useSettings().data?.linkedin_schedule_allowed ?? false
   // Apify bills per post: 5, 10, 15 … up to the admin's cap (Settings › Platform).
   const cap = useUsage().data?.max_posts_per_fetch ?? 25
   const postOptions = Array.from({ length: Math.floor(cap / 5) }, (_, i) => (i + 1) * 5)
@@ -80,7 +83,7 @@ export function SavedSearchDialog({ open, onClose, saved, prefill }) {
   } = useForm({
     resolver: zodResolver(savedSearchSchema),
     // The dialog is mounted fresh each time it opens, so defaults are enough.
-    defaultValues: initialValues(saved, prefill),
+    defaultValues: initialValues(saved, prefill, newKind),
   })
   const largest = postOptions.at(-1) ?? 5
   useEffect(() => {
@@ -88,8 +91,7 @@ export function SavedSearchDialog({ open, onClose, saved, prefill }) {
   }, [largest, getValues, setValue])
   const schedule = useWatch({ control, name: 'schedule' })
   const repeat = useWatch({ control, name: 'custom_repeat' })
-  const kind = useWatch({ control, name: 'kind' })
-  const isLinkedin = kind === LINKEDIN
+  const isLinkedin = getValues('kind') === LINKEDIN
 
   const onSubmit = async (values) => {
     const body = {
@@ -114,13 +116,11 @@ export function SavedSearchDialog({ open, onClose, saved, prefill }) {
       applyServerErrors(error, setError, ['name', 'keywords', 'location', 'country', 'max_posts'])
     }
   }
-  const kindField = register('kind')
-
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title={saved ? 'Edit saved search' : 'New saved search'}
+      title={`${saved ? 'Edit' : 'New'} ${isLinkedin ? 'recruiter' : 'job'} search`}
       description={
         isLinkedin
           ? "Runs on its schedule (your profile's time zone) and adds recruiter contacts from LinkedIn hiring posts for you to approve. Nothing is emailed automatically."
@@ -130,23 +130,6 @@ export function SavedSearchDialog({ open, onClose, saved, prefill }) {
     >
       <form className="grid gap-4 sm:grid-cols-2" onSubmit={handleSubmit(onSubmit)} noValidate>
         <FormError message={errors.root?.server?.message} />
-        {(linkedinAllowed || saved?.kind === LINKEDIN) && (
-          <div className="flex flex-col gap-1.5 sm:col-span-2">
-            <Label htmlFor="saved-kind">What to fetch</Label>
-            <Select
-              id="saved-kind"
-              disabled={Boolean(saved)}
-              {...kindField}
-              onChange={(event) => {
-                kindField.onChange(event)
-                if (event.target.value === LINKEDIN) setValue('schedule', LINKEDIN_CRON)
-              }}
-            >
-              <option value="jobs">Jobs</option>
-              <option value={LINKEDIN}>Recruiter emails (LinkedIn hiring posts)</option>
-            </Select>
-          </div>
-        )}
         <div className="sm:col-span-2">
           <FormField label="Name" registration={register('name')} error={errors.name} />
         </div>

@@ -67,8 +67,8 @@ describe('SettingsPage', () => {
   it('Phase 20: automation settings are in Settings; Automations tabs show the automations', async () => {
     mockApi({ 'GET /users/me/settings': SETTINGS })
     const { unmount } = renderWithProviders(<SettingsPage />)
-    expect(await screen.findByText('Automations › Apply pipeline')).toBeInTheDocument()
-    expect(screen.getByText('Automations › Daily digest')).toBeInTheDocument()
+    expect(await screen.findByText('Automations › Prepare applications')).toBeInTheDocument()
+    expect(screen.getByText('Automations › Daily best matches')).toBeInTheDocument()
     unmount()
 
     const pipeline = renderWithProviders(<AutomationPipelinePage />)
