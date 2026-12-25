@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { makeJob, makeRun } from '@/test/jobFixtures'
-import { mockApi, renderWithProviders } from '@/test/utils'
+import { jsonResponse, mockApi, renderWithProviders } from '@/test/utils'
 
 import JobSearchPage from './JobSearchPage'
 
@@ -65,6 +65,54 @@ describe('JobSearchPage', () => {
     await vi.waitFor(() =>
       expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/r1/more'))).toBe(true),
     )
+  })
+
+  it('offers fresh jobs when the results came from the shared catalog', async () => {
+    const query = {
+      keywords: 'React Native',
+      location: 'Hyderabad',
+      experience: null,
+      remote_only: false,
+      country: 'in',
+      date_posted: 'week',
+      num_pages: 1,
+      from_catalog: true,
+      pages_loaded: 0,
+    }
+    const fetchMock = mockApi({
+      'GET /jobs/suggested-roles': { roles: [], location: null, hint: null },
+      'GET /jobs/searches': [],
+      'GET /usage': USAGE,
+      'POST /jobs/search': (url, init) =>
+        jsonResponse(
+          JSON.parse(init.body).fresh
+            ? { task_id: 't2', run_id: 'r2' }
+            : { task_id: 't1', run_id: 'r1' },
+        ),
+      'GET /jobs/searches/r1': { ...makeRun({ query }), jobs: [{ ...makeJob(), is_new: true }] },
+      'GET /jobs/searches/r2': { ...makeRun({ id: 'r2', status: 'running' }), jobs: [] },
+    })
+    renderWithProviders(<JobSearchPage />)
+
+    await userEvent.type(await screen.findByLabelText('Job title or keywords'), 'React Native')
+    await userEvent.click(screen.getByRole('button', { name: 'Search jobs' }))
+    expect(await screen.findByText(/no search request used/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Fetch fresh jobs' }))
+    await vi.waitFor(() => {
+      const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+      expect(JSON.parse(posts.at(-1)[1].body)).toEqual({
+        keywords: 'React Native',
+        location: 'Hyderabad',
+        experience: null,
+        remote_only: false,
+        country: 'in',
+        date_posted: 'week',
+        num_pages: 1,
+        fresh: true,
+      })
+    })
+    expect(await screen.findByText(/Searching JSearch/)).toBeInTheDocument() // the new run
   })
 
   it('validates keywords and shows the resume hint', async () => {

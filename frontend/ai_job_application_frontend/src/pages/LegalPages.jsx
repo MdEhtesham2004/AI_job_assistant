@@ -80,6 +80,13 @@ export function PrivacyPage() {
             encrypted), the emails the app sends for you, and the replies it reads (see below).
           </li>
           <li>
+            Public job listings and public LinkedIn hiring posts the app fetches are kept in a
+            shared catalog, so a similar search by another user can be answered without fetching
+            them again. Addresses found in those public posts may be offered to other users for
+            their own approval. Your resumes, contacts you add yourself, approvals, emails and notes
+            are never shared.
+          </li>
+          <li>
             Technical data: a sign-in cookie that keeps you logged in, and server logs (such as IP
             address and request times) used for security and troubleshooting.
           </li>

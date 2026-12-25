@@ -274,7 +274,28 @@ function LinkedInSearch() {
             {result.known_contacts > 0 && ` · ${result.known_contacts} already known`}
             {result.blocked > 0 && ` · ${result.blocked} on do-not-contact`}
             {result.not_hiring > 0 && ` · ${result.not_hiring} not hiring posts`}
+            {result.capped > 0 && ` · ${result.capped} already emailed by others this week`}
             {result.stopped && <span className="text-warning"> · stopped: {result.stopped}</span>}
+          </p>
+        )}
+        {result?.shared_posts > 0 && (
+          <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+            From posts other searches fetched recently — no LinkedIn posts used.
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={discover.running}
+              onClick={() =>
+                discover.start({
+                  keyword,
+                  posted_limit: postedLimit,
+                  max_posts: Number(maxPosts),
+                  fresh: true,
+                })
+              }
+            >
+              Fetch from LinkedIn instead
+            </Button>
           </p>
         )}
       </CardContent>
