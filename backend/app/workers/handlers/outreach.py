@@ -8,7 +8,7 @@ from app.models.enums import NotificationSeverity
 from app.services.contacts import discover_linkedin
 from app.services.notifications import notify
 from app.services.outreach import EmailSender, generate_draft
-from app.services.usage import Meter, MeteredPostSource
+from app.services.usage import APIFY, Meter, MeteredPostSource
 from app.workers.runner import TaskContext, handler
 
 
@@ -29,14 +29,12 @@ async def contact_discover(ctx: TaskContext) -> dict[str, Any]:
     payload = ctx.task.payload
     settings = ctx.services.settings
     await ctx.progress(5)
+    meter = Meter(ctx.session, settings, ctx.services.redis, owner)
     result = await discover_linkedin(
         ctx.session,
         ai=ctx.services.ai,
         # Shared cache + per-user quota + usage log (Phase 14 cost control).
-        source=MeteredPostSource(
-            Meter(ctx.session, ctx.services.settings, ctx.services.redis, owner),
-            ctx.services.posts,
-        ),
+        source=MeteredPostSource(meter, ctx.services.posts),
         checker=ctx.services.domains,
         user_id=owner,
         keyword=str(payload["keyword"]),
@@ -46,6 +44,9 @@ async def contact_discover(ctx: TaskContext) -> dict[str, Any]:
         catalog_min_posts=0 if payload.get("fresh") else settings.recruiter_catalog_min_posts,
         weekly_user_cap=settings.recruiter_weekly_user_cap,
     )
+    if result.shared_posts:  # Phase 25: answered from other users' posts — a free cache hit
+        query = {"search": " ".join(str(payload["keyword"]).lower().split())}
+        await meter.log_catalog_hit(APIFY, query, result.posts)
     ctx.notify_on_success = False
     notify(
         ctx.session,
