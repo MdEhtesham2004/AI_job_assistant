@@ -251,6 +251,11 @@ class Meter:
         )
         await self.session.commit()
 
+    async def log_catalog_hit(self, provider: str, query: dict[str, Any], results: int) -> None:
+        """Phase 25: a search answered from the shared catalog — free, counted as a cache hit."""
+        query = query | {"catalog": True}
+        await self._log(provider, _key(provider, query), query, cached=True, results=results)
+
     async def _run[T](
         self,
         provider: str,

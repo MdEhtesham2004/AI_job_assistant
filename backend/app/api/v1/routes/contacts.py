@@ -156,7 +156,7 @@ async def discover_contacts(
     body: DiscoverRequest, request: Request, db: DbSession, user: ApprovedUser
 ) -> TaskCreated:
     task = await service(request, db, user).start_discovery(
-        body.keyword, max_posts=body.max_posts, posted_limit=body.posted_limit
+        body.keyword, max_posts=body.max_posts, posted_limit=body.posted_limit, fresh=body.fresh
     )
     return TaskCreated(task_id=task.id)
 

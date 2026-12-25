@@ -86,6 +86,8 @@ class DiscoverRequest(BaseModel):
     keyword: str = Field(min_length=2, max_length=100)
     max_posts: int = Field(default=25, ge=5, le=200)  # capped by Settings › Platform
     posted_limit: Literal["24h", "week", "month"] = "week"
+    # Phase 25: skip posts other users already fetched and ask LinkedIn (costs Apify posts).
+    fresh: bool = False
 
 
 class DoNotContactCreate(BaseModel):

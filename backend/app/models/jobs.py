@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     Index,
@@ -17,7 +18,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, CreatedAtMixin, TimestampMixin, UUIDPrimaryKeyMixin, text_enum
@@ -28,6 +29,11 @@ from app.models.enums import (
     JobVisibility,
     SearchRunStatus,
     UserJobState,
+)
+
+SEARCH_TSV = (
+    "setweight(to_tsvector('english'::regconfig, coalesce(title, '')), 'A') || "
+    "setweight(to_tsvector('english'::regconfig, coalesce(description, '')), 'B')"
 )
 
 
@@ -83,6 +89,12 @@ class Job(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     last_seen_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    # Phase 25: full-text search of the catalog (title weighted above the description).
+    search_tsv: Mapped[Any] = mapped_column(
+        TSVECTOR,
+        Computed(SEARCH_TSV, persisted=True),
+        deferred=True,
+    )
 
     __table_args__ = (
         UniqueConstraint("source", "external_id"),
@@ -91,6 +103,7 @@ class Job(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ),
         Index("ix_jobs_dedupe_hash", "dedupe_hash"),
         Index("ix_jobs_posted_at", "posted_at"),
+        Index("ix_jobs_search_tsv", "search_tsv", postgresql_using="gin"),
     )
 
 

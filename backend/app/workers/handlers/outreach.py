@@ -27,6 +27,7 @@ def _owner(ctx: TaskContext) -> uuid.UUID:
 async def contact_discover(ctx: TaskContext) -> dict[str, Any]:
     owner = _owner(ctx)
     payload = ctx.task.payload
+    settings = ctx.services.settings
     await ctx.progress(5)
     result = await discover_linkedin(
         ctx.session,
@@ -42,6 +43,8 @@ async def contact_discover(ctx: TaskContext) -> dict[str, Any]:
         max_posts=int(payload.get("max_posts", ctx.services.settings.apify_max_posts)),
         posted_limit=payload.get("posted_limit", "week"),
         progress=ctx.progress,
+        catalog_min_posts=0 if payload.get("fresh") else settings.recruiter_catalog_min_posts,
+        weekly_user_cap=settings.recruiter_weekly_user_cap,
     )
     ctx.notify_on_success = False
     notify(
@@ -49,7 +52,9 @@ async def contact_discover(ctx: TaskContext) -> dict[str, Any]:
         owner,
         type="contacts_found",
         title=f"LinkedIn: {result.new_contacts} new contact(s) for “{payload['keyword']}”",
-        body=f"{result.posts} posts read, {result.jobs} hiring posts with an email. "
+        body=f"{result.posts} posts read, {result.jobs} hiring posts with an email"
+        + (" (shared by other searches, free)" if result.shared_posts else "")
+        + ". "
         "Review and approve the contacts before any email goes out.",
         link="/contacts?approval=pending",
         severity=NotificationSeverity.SUCCESS,

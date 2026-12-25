@@ -58,6 +58,10 @@ def settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
         # Voice services: never the real keys from backend/.env (tests set their own).
         realtime_api_key="",
         gemini_api_key="",
+        # Phase 25: catalog-first search is off unless a test turns it on (tests count calls).
+        job_catalog_min_results=0,
+        recruiter_catalog_min_posts=0,
+        recruiter_weekly_user_cap=0,
     )
 
 
