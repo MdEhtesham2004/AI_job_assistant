@@ -6,6 +6,8 @@
 
 # Production backups (database dumps + files) — local to the server
 backups/
+# rclone config for off-site backups (contains the Google Drive token)
+rclone/
 
 # OS / editors
 .DS_Store

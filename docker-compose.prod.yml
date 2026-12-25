@@ -156,6 +156,20 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Off-site copy of those backups: Google Drive, encrypted (backend/scripts/offsite.sh).
+  # ./rclone holds the rclone config with the Google token — created on the VM, never in git.
+  offsite:
+    container_name: findmyjobs-offsite
+    image: rclone/rclone:1.74
+    entrypoint: ["/bin/sh", "/scripts/offsite.sh"]
+    environment:
+      OFFSITE_KEEP_DAYS: ${OFFSITE_KEEP_DAYS:-30}
+    volumes:
+      - ./backend/scripts:/scripts:ro
+      - ${BACKUP_DIR:-./backups}:/backups:ro
+      - ./rclone:/config/rclone
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   redis_data:
