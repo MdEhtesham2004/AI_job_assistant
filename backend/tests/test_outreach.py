@@ -473,6 +473,12 @@ def test_hiring_posts_other_users_fetched_are_shared_without_apify(
     result = _discover(app, client, shared, tmp_path, b, posts)
 
     assert len(posts.queries) == 1  # no Apify call for B
+    (hits,) = db(
+        migrated_database,
+        "SELECT count(*) FROM provider_calls WHERE provider = 'apify' AND cached "
+        "AND query->>'catalog' = 'true'",
+    )[0]
+    assert hits == 1  # counted as a free cache hit in admin analytics
     assert (result["shared_posts"], result["new_contacts"], result["jobs"]) == (1, 1, 1)
     (contact,) = client.get(f"{API}/contacts", headers=b).json()["items"]
     assert contact["email"] == "priya.hr@gmail.com" and contact["approval"] == "pending"
