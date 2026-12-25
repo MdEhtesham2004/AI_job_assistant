@@ -1,12 +1,13 @@
-import { ChevronsDown, LoaderCircle } from 'lucide-react'
+import { ChevronsDown, LoaderCircle, RefreshCw } from 'lucide-react'
 import { Link } from 'react-router'
+import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 import { describeQuery } from '../api'
-import { isRunActive, useLoadMore, useSearchRun } from '../hooks'
+import { isRunActive, useLoadMore, useSearchRun, useStartSearch } from '../hooks'
 import { RunStatusBadge } from './JobBadges'
 import { JobRow } from './JobRow'
 
@@ -17,11 +18,35 @@ function summary(run) {
   return parts.join(' · ')
 }
 
-/** Every job one search returned (new and already known), with "Load more". */
-export function SearchRunResults({ runId }) {
+/** The same search again, straight from JSearch (Phase 25: skips the shared catalog). */
+function freshBody(q) {
+  const { keywords, location, experience, remote_only, country, date_posted, num_pages } = q
+  return {
+    keywords,
+    location,
+    experience,
+    remote_only,
+    country,
+    date_posted,
+    num_pages,
+    fresh: true,
+  }
+}
+
+/**
+ * Every job one search returned (new and already known), with "Load more".
+ * `onRunStarted(runId)`: "Fetch fresh jobs" started a new search.
+ */
+export function SearchRunResults({ runId, onRunStarted }) {
   const query = useSearchRun(runId)
   const loadMore = useLoadMore(runId)
+  const start = useStartSearch()
   const run = query.data
+  const fetchFresh = () =>
+    start.mutate(freshBody(run.query), {
+      onSuccess: (started) => onRunStarted?.(started.run_id),
+      onError: (error) => toast.error(error.message),
+    })
 
   if (query.isPending) return <p className="text-sm text-muted-foreground">Loading…</p>
   if (query.isError) return <p className="text-sm text-destructive">{query.error.message}</p>
@@ -41,6 +66,17 @@ export function SearchRunResults({ runId }) {
           {run.jobs.length > 0 && summary(run)}
           {run.status === 'failed' && <span className="text-destructive"> {run.error}</span>}
         </CardDescription>
+        {run.query.from_catalog && run.status === 'succeeded' && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span>From jobs other searches found recently — no search request used.</span>
+            {onRunStarted && (
+              <Button variant="ghost" size="sm" onClick={fetchFresh} disabled={start.isPending}>
+                <RefreshCw />
+                Fetch fresh jobs
+              </Button>
+            )}
+          </div>
+        )}
       </CardHeader>
       <CardContent className="p-0">
         {firstLoad && (

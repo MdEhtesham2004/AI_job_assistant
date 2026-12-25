@@ -146,7 +146,7 @@ export default function JobSearchPage() {
             </CardContent>
           </Card>
 
-          {runId && <SearchRunResults runId={runId} />}
+          {runId && <SearchRunResults runId={runId} onRunStarted={setRunId} />}
         </div>
 
         <div className="flex flex-col gap-6">
