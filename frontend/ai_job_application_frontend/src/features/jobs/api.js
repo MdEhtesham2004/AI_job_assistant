@@ -60,14 +60,6 @@ export const savedSearchesApi = {
   run: (id) => api.post(`/saved-searches/${id}/run`),
 }
 
-export const EXPERIENCE_OPTIONS = [
-  { value: '', label: 'Any experience' },
-  { value: 'no_experience', label: 'No experience (fresher)' },
-  { value: 'under_3_years_experience', label: 'Under 3 years' },
-  { value: 'more_than_3_years_experience', label: 'More than 3 years' },
-  { value: 'no_degree', label: 'No degree required' },
-]
-
 export const PAGE_OPTIONS = [
   { value: 1, label: '~10 jobs (1 request)' },
   { value: 2, label: '~20 jobs (2 requests)' },
@@ -105,22 +97,65 @@ export const SCHEDULE_PRESETS = [
   { cron: '0 9 * * 1', label: 'Every Monday at 09:00' },
 ]
 
+// Custom schedule builder (Phase 23): friendly choices <-> the cron text the API stores.
+export const WEEKDAYS = [
+  { value: '1', label: 'Mon' },
+  { value: '2', label: 'Tue' },
+  { value: '3', label: 'Wed' },
+  { value: '4', label: 'Thu' },
+  { value: '5', label: 'Fri' },
+  { value: '6', label: 'Sat' },
+  { value: '0', label: 'Sun' },
+]
+export const HOUR_STEPS = [1, 2, 3, 4, 6, 8, 12]
+
+/** { repeat: 'daily'|'weekdays'|'days'|'hours', time: 'HH:MM', days: ['1','4'], hours } → cron */
+export function buildCron({ repeat, time, days, hours }) {
+  if (repeat === 'hours') return `0 */${hours} * * *`
+  const [hour, minute] = (time || '09:00').split(':').map(Number)
+  const dayPart = { daily: '*', weekdays: '1-5' }[repeat] ?? [...days].sort().join(',')
+  return `${minute} ${hour} * * ${dayPart}`
+}
+
+/** The inverse of buildCron; null for any cron the builder cannot show. */
+export function parseCron(cron) {
+  const text = (cron ?? '').trim().split(/\s+/).join(' ')
+  const hoursMatch = /^0 \*\/(\d{1,2}) \* \* \*$/.exec(text)
+  if (hoursMatch && HOUR_STEPS.includes(Number(hoursMatch[1]))) {
+    return { repeat: 'hours', hours: Number(hoursMatch[1]), time: '09:00', days: [] }
+  }
+  const match = /^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5|[0-6](?:,[0-6])*)$/.exec(text)
+  if (!match || Number(match[1]) > 59 || Number(match[2]) > 23) return null
+  const time = `${match[2].padStart(2, '0')}:${match[1].padStart(2, '0')}`
+  if (match[3] === '*') return { repeat: 'daily', time, days: [], hours: 4 }
+  if (match[3] === '1-5') return { repeat: 'weekdays', time, days: [], hours: 4 }
+  return { repeat: 'days', time, days: [...new Set(match[3].split(','))], hours: 4 }
+}
+
+/** Plain English for a cron the builder understands: "Mon, Thu at 10:00". */
+function describeCron(cron) {
+  const parsed = parseCron(cron)
+  if (!parsed) return null
+  if (parsed.repeat === 'hours') {
+    return parsed.hours === 1 ? 'Every hour' : `Every ${parsed.hours} hours`
+  }
+  if (parsed.repeat === 'daily') return `Every day at ${parsed.time}`
+  if (parsed.repeat === 'weekdays') return `Weekdays at ${parsed.time}`
+  const names = WEEKDAYS.filter((day) => parsed.days.includes(day.value)).map((d) => d.label)
+  return `${names.join(', ')} at ${parsed.time}`
+}
+
 export function describeSchedule(cron) {
-  return SCHEDULE_PRESETS.find((preset) => preset.cron === cron)?.label ?? `Custom: ${cron}`
+  return (
+    SCHEDULE_PRESETS.find((preset) => preset.cron === cron)?.label ??
+    describeCron(cron) ??
+    `Custom: ${cron}`
+  )
 }
 
-export function experienceLabel(value) {
-  return EXPERIENCE_OPTIONS.find((option) => option.value === value)?.label ?? null
-}
-
-/** "React Native · in Hyderabad · remote · Under 3 years" */
+/** "React Native · in Hyderabad · remote" */
 export function describeQuery(query) {
-  return [
-    query.keywords,
-    query.location && `in ${query.location}`,
-    query.remote_only && 'remote',
-    query.experience && experienceLabel(query.experience),
-  ]
+  return [query.keywords, query.location && `in ${query.location}`, query.remote_only && 'remote']
     .filter(Boolean)
     .join(' · ')
 }

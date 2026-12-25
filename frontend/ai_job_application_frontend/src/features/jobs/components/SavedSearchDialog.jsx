@@ -13,7 +13,7 @@ import { useSettings } from '@/features/account/hooks'
 import { useUsage } from '@/features/dashboard/api'
 import { applyServerErrors } from '@/lib/forms'
 
-import { EXPERIENCE_OPTIONS, SCHEDULE_PRESETS } from '../api'
+import { buildCron, HOUR_STEPS, parseCron, SCHEDULE_PRESETS, WEEKDAYS } from '../api'
 import { useCreateSavedSearch, useUpdateSavedSearch } from '../hooks'
 import { savedSearchSchema, toSearchBody } from '../schemas'
 
@@ -27,6 +27,8 @@ function initialValues(saved, prefill) {
   const source = saved ?? prefill ?? {}
   const cron = saved?.schedule_cron ?? SCHEDULE_PRESETS[0].cron
   const preset = SCHEDULE_PRESETS.some((p) => p.cron === cron)
+  // A custom schedule the builder cannot show stays editable as raw cron (advanced).
+  const built = preset ? null : parseCron(cron)
   return {
     name:
       source.name ??
@@ -35,15 +37,28 @@ function initialValues(saved, prefill) {
         : ''),
     keywords: source.keywords ?? '',
     location: source.location ?? '',
-    experience: source.experience ?? '',
     remote_only: source.remote_only ?? false,
     country: source.country ?? 'in',
     schedule: preset ? cron : CUSTOM,
-    custom_cron: preset ? '' : cron,
+    custom_repeat: preset ? 'weekdays' : (built?.repeat ?? 'cron'),
+    custom_time: built?.time ?? '09:00',
+    custom_days: built?.days ?? ['1'],
+    custom_hours: built?.hours ?? 4,
+    custom_cron: preset || built ? '' : cron,
     kind: saved?.kind ?? 'jobs',
     posted_limit: saved?.posted_limit ?? '24h',
     max_posts: saved?.max_posts ?? 25,
   }
+}
+
+function customCron(values) {
+  if (values.custom_repeat === 'cron') return values.custom_cron
+  return buildCron({
+    repeat: values.custom_repeat,
+    time: values.custom_time,
+    days: values.custom_days,
+    hours: values.custom_hours,
+  })
 }
 
 /** Create or edit a saved search. `prefill` copies the current search form. */
@@ -72,6 +87,7 @@ export function SavedSearchDialog({ open, onClose, saved, prefill }) {
     if (Number(getValues('max_posts')) > largest) setValue('max_posts', largest)
   }, [largest, getValues, setValue])
   const schedule = useWatch({ control, name: 'schedule' })
+  const repeat = useWatch({ control, name: 'custom_repeat' })
   const kind = useWatch({ control, name: 'kind' })
   const isLinkedin = kind === LINKEDIN
 
@@ -79,7 +95,7 @@ export function SavedSearchDialog({ open, onClose, saved, prefill }) {
     const body = {
       ...toSearchBody(values),
       name: values.name,
-      schedule_cron: values.schedule === CUSTOM ? values.custom_cron : values.schedule,
+      schedule_cron: values.schedule === CUSTOM ? customCron(values) : values.schedule,
       ...(values.kind === LINKEDIN && {
         posted_limit: values.posted_limit,
         max_posts: Number(values.max_posts),
@@ -91,6 +107,10 @@ export function SavedSearchDialog({ open, onClose, saved, prefill }) {
       else await create.mutateAsync(body)
       onClose()
     } catch (error) {
+      if (error?.code === 'INVALID_SCHEDULE') {
+        setError('schedule', { type: 'server', message: error.message })
+        return
+      }
       applyServerErrors(error, setError, ['name', 'keywords', 'location', 'country', 'max_posts'])
     }
   }
@@ -163,16 +183,6 @@ export function SavedSearchDialog({ open, onClose, saved, prefill }) {
               registration={register('location')}
               error={errors.location}
             />
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="saved-experience">Experience</Label>
-              <Select id="saved-experience" {...register('experience')}>
-                {EXPERIENCE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
             <FormField label="Country" registration={register('country')} error={errors.country} />
           </>
         )}
@@ -184,19 +194,73 @@ export function SavedSearchDialog({ open, onClose, saved, prefill }) {
                 {preset.label}
               </option>
             ))}
-            <option value={CUSTOM}>Custom (cron)</option>
+            <option value={CUSTOM}>Custom…</option>
           </Select>
+          {errors.schedule && <p className="text-xs text-destructive">{errors.schedule.message}</p>}
         </div>
         {schedule === CUSTOM && (
-          <div className="sm:col-span-2">
-            <FormField
-              label="Cron schedule"
-              placeholder="minute hour day month weekday, e.g. 30 7 * * 1-5"
-              hint="At most once per hour."
-              registration={register('custom_cron')}
-              error={errors.custom_cron}
-            />
-          </div>
+          <>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="saved-repeat">Repeat</Label>
+              <Select id="saved-repeat" {...register('custom_repeat')}>
+                <option value="daily">Every day</option>
+                <option value="weekdays">Weekdays (Mon–Fri)</option>
+                <option value="days">On chosen days</option>
+                <option value="hours">Every few hours</option>
+                <option value="cron">Cron expression (advanced)</option>
+              </Select>
+            </div>
+            {['daily', 'weekdays', 'days'].includes(repeat) && (
+              <FormField
+                label="Time"
+                type="time"
+                registration={register('custom_time')}
+                error={errors.custom_time}
+              />
+            )}
+            {repeat === 'hours' && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="saved-hours">Every</Label>
+                <Select id="saved-hours" {...register('custom_hours')}>
+                  {HOUR_STEPS.map((step) => (
+                    <option key={step} value={step}>
+                      {step === 1 ? '1 hour' : `${step} hours`}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+            {repeat === 'days' && (
+              <fieldset className="flex flex-col gap-1.5 sm:col-span-2">
+                <legend className="mb-1.5 text-sm font-medium">Days</legend>
+                <div className="flex flex-wrap gap-x-4 gap-y-2">
+                  {WEEKDAYS.map((day) => (
+                    <label key={day.value} className="flex items-center gap-1.5 text-sm">
+                      <input type="checkbox" value={day.value} {...register('custom_days')} />
+                      {day.label}
+                    </label>
+                  ))}
+                </div>
+                {errors.custom_days && (
+                  <p className="text-xs text-destructive">{errors.custom_days.message}</p>
+                )}
+              </fieldset>
+            )}
+            {repeat === 'cron' && (
+              <div className="sm:col-span-2">
+                <FormField
+                  label="Cron expression"
+                  placeholder="minute hour day month weekday, e.g. 30 7 * * 1-5"
+                  hint="At most once per hour."
+                  registration={register('custom_cron')}
+                  error={errors.custom_cron}
+                />
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground sm:col-span-2">
+              Times are in your profile&apos;s time zone. Runs at most once per hour.
+            </p>
+          </>
         )}
         {!isLinkedin && (
           <div className="sm:col-span-2">

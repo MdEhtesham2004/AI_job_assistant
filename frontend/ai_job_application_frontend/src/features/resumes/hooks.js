@@ -49,9 +49,20 @@ export function useActivateVersion() {
   return useMutation({
     mutationFn: resumesApi.activate,
     onSuccess: () => {
-      toast.success('Active resume changed.')
-      queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all() })
-      queryClient.invalidateQueries({ queryKey: queryKeys.jobs.all() }) // scores follow the resume
+      toast.success('Active resume changed.', {
+        description:
+          'Job scores are from your previous resume. Use “Score all” on Jobs to refresh them.',
+      })
+      // Everything that reads the active resume.
+      for (const queryKey of [
+        queryKeys.resumes.all(),
+        queryKeys.jobs.all(),
+        ['hunt'],
+        queryKeys.dashboard.summary(),
+        ['automation'],
+      ]) {
+        queryClient.invalidateQueries({ queryKey })
+      }
     },
     onError: (error) => toast.error(error.message),
   })
