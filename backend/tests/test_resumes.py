@@ -2,6 +2,7 @@
 
 import asyncio
 import copy
+import json
 import uuid
 from pathlib import Path
 
@@ -15,7 +16,12 @@ from app.core.errors import ValidationAppError
 from app.db.session import create_engine, create_session_factory
 from app.prompts.resumes import ParsedResume
 from app.services.resume_files import UnsupportedFileError, detect, extract_text
-from app.services.resume_improve import render_html, ungrounded_facts
+from app.services.resume_improve import (
+    dropped_facts,
+    render_html,
+    resume_text,
+    ungrounded_facts,
+)
 from app.workers.runner import Outcome, run_task
 from tests.fakes import FAKE_PDF, chat_response, fake_services
 from tests.helpers import db, make_user
@@ -117,6 +123,49 @@ def test_invented_facts_are_caught() -> None:
     assert "number '12'" in problems
 
 
+WITH_PROJECT = {
+    **copy.deepcopy(PARSED),
+    "projects": [
+        {"name": "ShopApp", "description": "Shopping app.", "technologies": ["Expo", "Redux"]}
+    ],
+}
+WITH_PROJECT["education"][0]["details"] = "CGPA 8.9"
+
+
+def test_truthful_rewrite_drops_nothing() -> None:
+    improved = copy.deepcopy(PARSED)
+    improved["skills"] = list(reversed(improved["skills"]))  # reordering is fine
+    improved["experience"][0]["highlights"][1] = "Reduced crash rate by 30% via error handling"
+
+    assert (
+        dropped_facts(ParsedResume.model_validate(improved), ParsedResume.model_validate(PARSED))
+        == []
+    )
+
+
+def test_dropped_content_is_caught() -> None:
+    original = ParsedResume.model_validate(WITH_PROJECT)
+    shorter = copy.deepcopy(WITH_PROJECT)
+    lost_skill = shorter["skills"].pop()
+    shorter["experience"][0]["highlights"].pop()
+    shorter["projects"][0]["technologies"].pop()
+    shorter["education"] = []
+
+    problems = dropped_facts(ParsedResume.model_validate(shorter), original)
+
+    assert f"skill '{lost_skill}'" in problems
+    assert "1 education entry(s)" in problems
+    assert any(p.startswith("bullet points of") for p in problems)
+    assert "technology 'Redux' of project 'ShopApp'" in problems
+
+
+def test_resume_text_keeps_what_the_pdf_shows() -> None:
+    text = resume_text(ParsedResume.model_validate(WITH_PROJECT))
+
+    assert "ShopApp (Expo, Redux): Shopping app." in text
+    assert "CGPA 8.9" in text
+
+
 def test_template_escapes_content() -> None:
     resume = ParsedResume.model_validate({**PARSED, "summary": "<script>alert(1)</script>"})
 
@@ -184,6 +233,18 @@ def test_new_upload_keeps_old_versions_and_active_can_be_switched(
     assert second["is_active"] is False  # the first upload stays active until switched
     versions = client.get(API, headers=user).json()["versions"]
     assert [v["version_no"] for v in versions] == [2, 1]
+
+    # a version that is not parsed yet cannot be active: every feature reads its parsed data
+    unparsed = client.post(f"{API}/versions/{second['id']}/activate", headers=user)
+    assert unparsed.status_code == 409
+    assert unparsed.json()["error"]["code"] == "RESUME_NOT_PARSED"
+    db(
+        migrated_database,
+        "UPDATE resume_versions SET parse_status = 'parsed', parsed = CAST(:p AS jsonb) "
+        "WHERE id = :id",
+        p=json.dumps(PARSED),
+        id=uuid.UUID(second["id"]),
+    )
 
     assert client.post(f"{API}/versions/{second['id']}/activate", headers=user).status_code == 204
     overview = client.get(API, headers=user).json()
@@ -305,6 +366,7 @@ def test_full_flow_parse_ats_improve_linkedin(
         chat_response(PARSED),
         chat_response(ATS),
         chat_response(improved),
+        chat_response({**ATS, "ats_score": 60}),  # the new version is scored right away
         chat_response({"headline": "React Native Developer | " + "x" * 300, "about": "I build."}),
     ]
     _, user = make_user(client, migrated_database, "a@example.com")
@@ -340,6 +402,10 @@ def test_full_flow_parse_ats_improve_linkedin(
     assert new["parsed"]["email"] == "asha@example.com"
     assert new["parsed"]["headline"] == "React Native Developer"
     assert new["parsed"]["summary"].startswith("React Native developer with 4 years")
+    assert new["ats_report"]["ats_score"] == 60
+    assert (task["result"]["ats_score"], task["result"]["previous_ats_score"]) == (60, 72)
+    notes = client.get("/api/v1/notifications", headers=user).json()["items"]
+    assert any(n["title"].startswith("Version 2 scored lower") for n in notes)
 
     # LinkedIn summary, headline cut to 220 characters
     task_id = client.post(f"{API}/versions/{version_id}/linkedin-summary", headers=user).json()[
@@ -350,7 +416,7 @@ def test_full_flow_parse_ats_improve_linkedin(
     assert len(report["linkedin_summary"]["headline"]) == 220
     assert report["linkedin_summary"]["about"] == "I build."
     (calls,) = db(migrated_database, "SELECT count(*) FROM ai_calls")[0]
-    assert calls == 4
+    assert calls == 5
 
 
 @respx.mock

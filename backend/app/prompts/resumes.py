@@ -73,7 +73,7 @@ class LinkedInSummary(BaseModel):
 
 PARSE_VERSION = "resume_parse.v1"
 ATS_VERSION = "resume_ats.v1"
-IMPROVE_VERSION = "resume_improve.v2"
+IMPROVE_VERSION = "resume_improve.v3"
 LINKEDIN_VERSION = "linkedin_summary.v1"
 
 _TRUTH_RULE = (
@@ -115,7 +115,9 @@ def improve_messages(parsed: dict[str, Any], report: dict[str, Any]) -> list[Mes
             "content": "You rewrite resumes to score better with ATS while staying truthful. "
             "Improve wording only: summary, bullet highlights (strong action verbs, keep any "
             "numbers exactly), skill ordering. Keep every experience, education entry and "
-            "project. Rephrase what is stated — never add outcomes, impact, responsibilities, "
+            "project, every skill, certification and project technology, and at least as "
+            "many bullet points per job — dropping content lowers the ATS score. Rephrase "
+            "what is stated — never add outcomes, impact, responsibilities, "
             "seniority or claims that the original does not state (no 'drove revenue growth', "
             "'led the team', 'proactive monitoring' unless written there). Do not add "
             "employers, titles, institutions, degrees, certifications or skills that are not "
@@ -131,13 +133,22 @@ def improve_messages(parsed: dict[str, Any], report: dict[str, Any]) -> list[Mes
     ]
 
 
-def improve_retry_message(problems: list[str]) -> Message:
-    return {
-        "role": "user",
-        "content": "Your rewrite added facts that are not in the original resume: "
-        + "; ".join(problems)
-        + ". Remove them and answer again, using only facts from the original.",
-    }
+def improve_retry_message(added: list[str], dropped: list[str]) -> Message:
+    parts = []
+    if added:
+        parts.append(
+            "Your rewrite added facts that are not in the original resume: "
+            + "; ".join(added)
+            + ". Remove them."
+        )
+    if dropped:
+        parts.append(
+            "Your rewrite left out content of the original: "
+            + "; ".join(dropped)
+            + ". Put it back."
+        )
+    parts.append("Answer again, using only facts from the original and keeping all of them.")
+    return {"role": "user", "content": " ".join(parts)}
 
 
 def linkedin_messages(parsed: dict[str, Any]) -> list[Message]:
