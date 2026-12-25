@@ -22,8 +22,9 @@ function ProviderCard({ data }) {
       <CardHeader>
         <CardTitle>Search APIs (this month)</CardTitle>
         <CardDescription>
-          Identical searches by any user reuse stored results (JSearch 12 h, LinkedIn 24 h) — those
-          are free and count against no quota.
+          “From cache” are searches answered without a paid call: an identical search in the last 24
+          h, or (Phase 25) jobs and hiring posts already in the database that other searches
+          fetched. They are free and count against no quota.
           {left != null && ` JSearch plan: ${left} requests left.`}
         </CardDescription>
       </CardHeader>
