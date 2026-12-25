@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import ColumnElement, Select, exists, func, or_, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 
 from app.models.analysis import JobAnalysis
 from app.models.enums import (
@@ -92,7 +92,7 @@ class JobRepository(BaseRepository[Job]):
         )
         first_per_post = (
             select(Job.id)
-            .distinct(Job.apply_url)
+            .ext(distinct_on(Job.apply_url))
             .where(
                 Job.source == JobSource.LINKEDIN_POST,
                 Job.created_by_user_id != user_id,

@@ -488,9 +488,10 @@ def test_hiring_posts_other_users_fetched_are_shared_without_apify(
     ).json()
     db(
         migrated_database,
-        "INSERT INTO emails (user_id, application_id, direction, email_type, from_address, "
-        "to_address, subject, body_text, status, sent_at) SELECT user_id, id, 'outbound', "
-        "'application', 'a@gmail.com', 'priya.hr@gmail.com', 's', 'b', 'sent', now() "
+        "INSERT INTO emails (user_id, application_id, direction, email_type, idempotency_key, "
+        "from_address, to_address, subject, body_text, status, sent_at) SELECT user_id, id, "
+        "'outbound', 'application', 'test-key', 'a@gmail.com', 'priya.hr@gmail.com', 's', 'b', "
+        "'sent', now() "
         "FROM applications WHERE id = :id",
         id=application["id"],
     )
