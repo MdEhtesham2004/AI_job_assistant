@@ -12,6 +12,7 @@ from app.core.config import Settings
 from app.core.errors import ExternalServiceError
 from app.db.session import create_engine, create_session_factory
 from app.integrations.jsearch import JobSourceConfigError
+from app.services.job_catalog import expire_unseen_jobs
 from app.services.saved_searches import dispatch_due_searches
 from app.services.tasks import RecordingDispatcher
 from app.workers.runner import Outcome, run_task
@@ -103,6 +104,37 @@ def test_search_stores_jobs_and_rerun_creates_no_duplicates(
     assert client.get(API, headers=user).json()["total"] == 3
     (count,) = db(migrated_database, "SELECT count(*) FROM jobs")[0]
     assert count == 3
+
+
+def test_jobs_no_search_returned_for_30_days_expire_and_come_back(
+    app: FastAPI, client: TestClient, migrated_database: str, settings: Settings, tmp_path: Path
+) -> None:
+    _, user = make_user(client, migrated_database, "a@example.com")
+    source = FakeJobSource([make_job(1), make_job(2), make_job(3)])
+    _search_and_run(app, client, settings, tmp_path, user, source)
+    old = "now() - interval '31 days'"
+    db(
+        migrated_database,
+        f"UPDATE jobs SET last_seen_at = {old} WHERE title LIKE '% 1' OR title LIKE '% 3'",
+    )
+    db(
+        migrated_database, "UPDATE jobs SET source = 'manual' WHERE title LIKE '% 3'"
+    )  # never expires
+
+    async def expire() -> int:
+        engine = create_engine(settings)
+        async with create_session_factory(engine)() as session:
+            count = await expire_unseen_jobs(session, datetime.now(UTC))
+        await engine.dispose()
+        return count
+
+    assert asyncio.run(expire()) == 1
+    status = "SELECT right(title, 1), status FROM jobs ORDER BY title"
+    assert db(migrated_database, status) == [("1", "expired"), ("2", "active"), ("3", "active")]
+    assert client.get(API, headers=user).json()["total"] == 3  # still in the user's list
+
+    _search_and_run(app, client, settings, tmp_path, user, FakeJobSource([make_job(1)]))
+    assert db(migrated_database, status)[0] == ("1", "active")
 
 
 def test_same_job_from_another_listing_is_linked_as_duplicate(

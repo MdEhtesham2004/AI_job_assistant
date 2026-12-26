@@ -32,6 +32,7 @@ from app.models.enums import (
     ApprovalStatus,
     ContactApproval,
     ContactVerification,
+    JobStatus,
     NotificationSeverity,
     ParseStatus,
     UserJobState,
@@ -140,6 +141,7 @@ async def job_readiness(
         .join(Contact, (Contact.job_id == Job.id) & (Contact.user_id == user_id))
         .where(
             UserJob.state.not_in(HIDDEN_STATES),
+            Job.status != JobStatus.EXPIRED,  # probably closed: don't prepare an application
             Contact.approval == ContactApproval.APPROVED,
             Contact.verification != ContactVerification.INVALID,
             ~has_application,

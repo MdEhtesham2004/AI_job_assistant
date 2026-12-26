@@ -150,6 +150,23 @@ def fail_stuck_tasks_task() -> int:
     return asyncio.run(_fail_stuck_tasks(get_settings()))
 
 
+async def _expire_old_jobs(settings: Settings) -> int:
+    from app.services.job_catalog import expire_unseen_jobs
+
+    engine = create_engine(settings)
+    try:
+        async with create_session_factory(engine)() as session:
+            return await expire_unseen_jobs(session, datetime.now(UTC))
+    finally:
+        await engine.dispose()
+
+
+@celery_app.task(name="tasks.expire_old_jobs")
+def expire_old_jobs() -> int:
+    """Celery Beat, daily: mark JSearch jobs not returned for 30 days as expired."""
+    return asyncio.run(_expire_old_jobs(get_settings()))
+
+
 @celery_app.task(name="tasks.dispatch_outbox")
 def dispatch_outbox() -> dict[str, int]:
     """Celery Beat, every minute: send approved emails that are due; repair stuck sends."""
