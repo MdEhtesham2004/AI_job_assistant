@@ -91,8 +91,7 @@ export default function ResumesPage() {
                   </Button>
                 )}
                 <a
-                  href={version.download_url}
-                  download={version.file_name}
+                  href={`${version.download_url}?download=1`}
                   className="inline-flex h-8 items-center gap-1 rounded-md px-3 text-sm font-medium hover:bg-accent"
                   aria-label={`Download version ${version.version_no}`}
                 >

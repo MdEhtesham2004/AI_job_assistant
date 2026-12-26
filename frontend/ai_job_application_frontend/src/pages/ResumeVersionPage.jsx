@@ -15,7 +15,7 @@ import { PageHeader } from '@/components/common/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { KIND_LABELS, PDF_MIME, resumesApi } from '@/features/resumes/api'
+import { KIND_LABELS, resumesApi } from '@/features/resumes/api'
 import { AtsReport } from '@/features/resumes/components/AtsReport'
 import { CopyButton } from '@/features/resumes/components/CopyButton'
 import { ParsedResumeView } from '@/features/resumes/components/ParsedResumeView'
@@ -60,13 +60,11 @@ function VersionDetail({ version }) {
         description={`${version.file_name} · ${formatBytes(version.file_size)} · ${formatDateTime(version.created_at)}`}
         actions={
           <>
-            {version.mime_type === PDF_MIME && (
-              <a href={version.download_url} target="_blank" rel="noreferrer" className={linkClass}>
-                <ExternalLink aria-hidden="true" />
-                Preview
-              </a>
-            )}
-            <a href={version.download_url} download={version.file_name} className={linkClass}>
+            <a href={version.download_url} target="_blank" rel="noreferrer" className={linkClass}>
+              <ExternalLink aria-hidden="true" />
+              Preview
+            </a>
+            <a href={`${version.download_url}?download=1`} className={linkClass}>
               <Download aria-hidden="true" />
               Download
             </a>
