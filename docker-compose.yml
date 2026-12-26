@@ -30,6 +30,7 @@ x-backend: &backend
     STORAGE_BACKEND: local
     STORAGE_LOCAL_PATH: /app/storage
     FRONTEND_URL: http://localhost:${WEB_PORT:-8081}
+    PUBLIC_API_URL: http://localhost:${WEB_PORT:-8081}  # download links (web proxies /api)
     CORS_ORIGINS: '["http://localhost:${WEB_PORT:-8081}", "http://localhost:5173"]'
   volumes:
     - storage_data:/app/storage
