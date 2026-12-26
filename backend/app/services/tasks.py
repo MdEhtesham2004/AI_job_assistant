@@ -127,4 +127,6 @@ def download_url(
         settings.secret_key,
         settings.file_link_minutes,
     )
-    return f"{settings.api_prefix}/files/{token}"
+    # Absolute: the frontend may be on another domain (Vercel), where a relative
+    # /api/... link would load the app's index.html instead of the file.
+    return f"{settings.public_api_url.rstrip('/')}{settings.api_prefix}/files/{token}"

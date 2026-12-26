@@ -18,11 +18,15 @@ async def download(token: str, request: Request, settings: SettingsDep) -> Respo
         raise NotFoundError("This download link is invalid or has expired.") from exc
 
     data = await request.app.state.storage.read(claims.key)
+    if claims.content_type == "application/pdf" and not data.startswith(b"%PDF"):
+        data = await request.app.state.gotenberg.docx_to_pdf(data)  # Word resume asked as PDF
+    # ?download=1: save instead of opening (the <a download> attribute is ignored cross-origin)
+    disposition = "attachment" if request.query_params.get("download") else "inline"
     return Response(
         content=data,
         media_type=claims.content_type,
         headers={
-            "Content-Disposition": f"inline; filename*=UTF-8''{quote(claims.filename)}",
+            "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(claims.filename)}",
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
         },

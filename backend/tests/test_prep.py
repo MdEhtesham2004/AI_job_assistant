@@ -78,7 +78,7 @@ def test_moving_to_interview_makes_the_pack_once(
     pack = got["pack"]
     assert len(pack["star_stories"]) == 3
     assert pack["check"] == ["75"]  # 30% is in the resume, 75% is not
-    assert got["pdf_url"].startswith("/api/v1/files/")
+    assert got["pdf_url"].startswith("http://localhost:8000/api/v1/files/")
     assert client.get(got["pdf_url"]).content.startswith(b"%PDF")
     sent = json.loads(ai.calls.last.request.content)["messages"][1]["content"]
     assert "React Native" in sent  # the job and the resume go to the AI

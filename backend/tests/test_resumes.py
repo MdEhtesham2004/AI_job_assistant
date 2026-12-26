@@ -23,7 +23,7 @@ from app.services.resume_improve import (
     ungrounded_facts,
 )
 from app.workers.runner import Outcome, run_task
-from tests.fakes import FAKE_PDF, chat_response, fake_services
+from tests.fakes import FAKE_PDF, FakeGotenberg, chat_response, fake_services
 from tests.helpers import db, make_user
 from tests.resume_samples import ATS, PARSED, RESUME_LINES, make_docx, make_pdf
 
@@ -210,6 +210,26 @@ def test_docx_is_accepted_and_other_types_rejected(
     assert docx.json()["version"]["mime_type"] == docx_mime
     assert png.status_code == 415
     assert png.json()["error"]["code"] == "UNSUPPORTED_FILE_TYPE"
+
+
+def test_word_resume_downloads_as_pdf_from_the_api_domain(
+    app: FastAPI, client: TestClient, migrated_database: str
+) -> None:
+    _, user = make_user(client, migrated_database, "a@example.com")
+    docx_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    app.state.gotenberg = FakeGotenberg()
+    version = _upload(client, user, "asha.docx", make_docx(), docx_mime).json()["version"]
+
+    # Absolute: a relative /api link on the Vercel frontend would load index.html.
+    assert version["download_url"].startswith("http://localhost:8000/api/v1/files/")
+    opened = client.get(version["download_url"])
+    saved = client.get(version["download_url"] + "?download=1")
+
+    assert opened.content == saved.content == FAKE_PDF
+    assert app.state.gotenberg.rendered == ["docx", "docx"]
+    assert opened.headers["content-type"] == "application/pdf"
+    assert opened.headers["content-disposition"] == "inline; filename*=UTF-8''asha.pdf"
+    assert saved.headers["content-disposition"] == "attachment; filename*=UTF-8''asha.pdf"
 
 
 def test_large_and_empty_files_are_rejected(

@@ -222,7 +222,7 @@ def test_interview_from_plan_to_report(
     body = done["report"]["report"]
     assert body["questions"][1]["score"] == 5  # clamped to 1-5
     assert body["metrics"]["filler_words"] == 1 and body["metrics"]["answers"] == 1
-    assert done["report"]["pdf_url"].startswith("/api/v1/files/")
+    assert done["report"]["pdf_url"].startswith("http://localhost:8000/api/v1/files/")
     assert client.get(done["report"]["pdf_url"]).content.startswith(b"%PDF")
     assert client.patch(f"{url}/turns/1", json={"text": "late"}, headers=headers).status_code == 409
 
