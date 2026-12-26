@@ -42,6 +42,8 @@ Check: `http://<server>/` shows the sign-in page, `http://<server>/api/v1/health
    docker compose -f docker-compose.prod.yml -f docker-compose.https.yml --env-file .env.prod \
      exec certbot certbot renew --webroot -w /var/www/certbot --dry-run
    ```
+   The HTTPS `web` reloads nginx every 12 hours, so a renewed certificate is served
+   without a manual restart.
 
 Security headers (HSTS, CSP for the API, nosniff, frame-deny), the API rate limit
 (Nginx `limit_req` + an in-app per-IP budget) and the 6 MB upload limit are on by default.

@@ -17,6 +17,9 @@ services:
       - ./frontend/ai_job_application_frontend/nginx/https.conf.template:/etc/nginx/templates/default.conf.template:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro
       - certbot_www:/var/www/certbot:ro
+    # nginx only reads the certificate at start/reload, so reload every 12 h (like certbot's loop)
+    # to pick up a renewed one. The stock entrypoint still renders the templates and runs nginx.
+    entrypoint: ["/bin/sh", "-c", "(while :; do sleep 12h; nginx -s reload; done) & exec /docker-entrypoint.sh nginx -g 'daemon off;'"]
     # Port 80 only redirects to https://127.0.0.1, whose name the certificate cannot match,
     # so the base http check always failed (2026-12-23); test the HTTPS server itself.
     healthcheck:
