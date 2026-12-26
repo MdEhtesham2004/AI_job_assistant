@@ -21,6 +21,15 @@ export function JobStateBadge({ state }) {
   return <Badge variant={STATE_VARIANT[state]}>{STATE_LABELS[state] ?? state}</Badge>
 }
 
+export function ExpiredBadge({ expired }) {
+  if (!expired) return null
+  return (
+    <Badge variant="outline" title="No search has returned this job for 30 days; it may be closed">
+      Expired
+    </Badge>
+  )
+}
+
 const RUN_STATUS = {
   queued: { variant: 'outline', label: 'Queued' },
   running: { variant: 'warning', label: 'Searching…' },

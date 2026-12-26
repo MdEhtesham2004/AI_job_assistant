@@ -23,7 +23,7 @@ import { InterviewPrepCard } from '@/features/hunt/components/InterviewPrepCard'
 import { ScreeningAnswersCard } from '@/features/hunt/components/ScreeningAnswersCard'
 import { MockInterviewCard } from '@/features/interviews/components/MockInterviewCard'
 import { DocumentsCard } from '@/features/jobs/components/DocumentsCard'
-import { JobStateBadge, QualityBadge } from '@/features/jobs/components/JobBadges'
+import { ExpiredBadge, JobStateBadge, QualityBadge } from '@/features/jobs/components/JobBadges'
 import { useFetchDescription, useJob, useUpdateJob } from '@/features/jobs/hooks'
 import { ProgressBar } from '@/features/tasks/components/TaskStatusBadge'
 import { formatDateTime, formatRelative } from '@/lib/format'
@@ -120,6 +120,7 @@ function JobDetail({ job }) {
 
       <div className="mb-6 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <JobStateBadge state={job.state} />
+        <ExpiredBadge expired={job.expired} />
         <QualityBadge quality={job.description_quality} />
         <span>{facts.join(' · ')}</span>
       </div>

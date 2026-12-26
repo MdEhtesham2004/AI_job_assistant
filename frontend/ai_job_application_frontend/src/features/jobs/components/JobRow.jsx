@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 
 import { DECISION_LABELS } from '../api'
 import { useSetJobState } from '../hooks'
-import { JobStateBadge, QualityBadge } from './JobBadges'
+import { ExpiredBadge, JobStateBadge, QualityBadge } from './JobBadges'
 import { MatchScoreAction } from './MatchScore'
 
 const TONE_TEXT = {
@@ -78,6 +78,7 @@ export function JobRow({ job, label }) {
           {label}
           {/* Only what's worth noticing: the score shows "Analyzed", the tab shows "New". */}
           {!['new', 'analyzed'].includes(job.state) && <JobStateBadge state={job.state} />}
+          <ExpiredBadge expired={job.expired} />
           {job.description_quality !== 'complete' && (
             <QualityBadge quality={job.description_quality} />
           )}
