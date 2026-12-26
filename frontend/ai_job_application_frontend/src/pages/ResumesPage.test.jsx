@@ -36,7 +36,7 @@ describe('ResumesPage', () => {
     )
     expect(screen.getByRole('link', { name: 'Download version 1' })).toHaveAttribute(
       'href',
-      '/api/v1/files/asha.pdf?sig=x',
+      '/api/v1/files/asha.pdf?sig=x?download=1',
     )
 
     await userEvent.click(screen.getByRole('button', { name: 'Set active' }))
