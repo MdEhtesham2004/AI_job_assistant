@@ -4,6 +4,9 @@ Dedupe, in order:
 1. same source + external id → the existing row is refreshed (`last_seen_at`, fields);
 2. same company + title + city as an active job seen within `job_dedupe_days` → stored
    as `duplicate` pointing at that job, and the user is linked to the original.
+
+JSearch jobs no search has returned for `EXPIRE_AFTER` are marked `expired` (kept, so
+applications and notes stay); a job returned again is active again.
 """
 
 import uuid
@@ -11,12 +14,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.jobs import NormalizedJob, classify_description
 from app.models.enums import JobSource, JobStatus
 from app.models.jobs import Job
 from app.repositories.jobs import JobRepository, JobSearchRunRepository, UserJobRepository
+
+EXPIRE_AFTER = timedelta(days=30)
 
 
 @dataclass(frozen=True)
@@ -34,6 +40,8 @@ async def upsert_job(session: AsyncSession, item: NormalizedJob, dedupe_days: in
     existing = await jobs.by_external_id(source, item.external_id)
     if existing is not None:
         existing.last_seen_at = now
+        if existing.status is JobStatus.EXPIRED:  # listed again, so open again
+            existing.status = JobStatus.ACTIVE
         existing.title, existing.company = item.title, item.company
         existing.apply_url = item.apply_url or existing.apply_url
         existing.posted_at = item.posted_at or existing.posted_at
@@ -129,3 +137,18 @@ async def link_catalog_results(
             added += 1
             new_for_user += is_new
     return StoreResult(added, new_for_user, 0)
+
+
+async def expire_unseen_jobs(session: AsyncSession, now: datetime) -> int:
+    """Beat, daily: JSearch jobs no search returned for 30 days are probably closed."""
+    result = await session.execute(
+        update(Job)
+        .where(
+            Job.source == JobSource.JSEARCH,
+            Job.status == JobStatus.ACTIVE,
+            Job.last_seen_at < now - EXPIRE_AFTER,
+        )
+        .values(status=JobStatus.EXPIRED)
+    )
+    await session.commit()
+    return result.rowcount  # type: ignore[attr-defined]

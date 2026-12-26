@@ -66,5 +66,11 @@ celery_app.conf.update(
             "schedule": 300.0,
             "options": {"queue": "default", "expires": 290},
         },
+        # JSearch jobs no search returned for 30 days: mark expired (kept, not deleted).
+        "expire-old-jobs": {
+            "task": "tasks.expire_old_jobs",
+            "schedule": 86400.0,
+            "options": {"queue": "default", "expires": 3600},
+        },
     },
 )
