@@ -7,6 +7,7 @@ Run the scheduler (saved searches, scheduled emails; exactly one beat process):
 """
 
 from celery import Celery
+from celery.schedules import crontab
 
 from app.core.config import get_settings
 from app.core.monitoring import init_sentry
@@ -67,9 +68,11 @@ celery_app.conf.update(
             "options": {"queue": "default", "expires": 290},
         },
         # JSearch jobs no search returned for 30 days: mark expired (kept, not deleted).
+        # A clock time, not every 24 h: Beat's schedule file is lost on each deploy, which
+        # would restart a 24 h countdown every time.
         "expire-old-jobs": {
             "task": "tasks.expire_old_jobs",
-            "schedule": 86400.0,
+            "schedule": crontab(hour=3, minute=15),
             "options": {"queue": "default", "expires": 3600},
         },
     },
