@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 
 from app.api.deps import ApprovedUser, DbSession
-from app.models.enums import JobSource, UserJobState
+from app.models.enums import JobSource, JobStatus, UserJobState
 from app.models.jobs import JobSearchRun
 from app.models.system import Task
 from app.repositories.jobs import JobFilters
@@ -58,6 +58,7 @@ def to_summary(view: JobView) -> JobSummary:
         source=job.source,
         description_quality=view.quality,
         state=user_job.state if user_job else None,
+        expired=job.status is JobStatus.EXPIRED,
         first_found_at=user_job.first_found_at if user_job else None,
         match_score=view.analysis.match_score if view.analysis else None,
         decision=view.analysis.decision if view.analysis else None,

@@ -131,7 +131,13 @@ def test_jobs_no_search_returned_for_30_days_expire_and_come_back(
     assert asyncio.run(expire()) == 1
     status = "SELECT right(title, 1), status FROM jobs ORDER BY title"
     assert db(migrated_database, status) == [("1", "expired"), ("2", "active"), ("3", "active")]
-    assert client.get(API, headers=user).json()["total"] == 3  # still in the user's list
+    listed = client.get(API, headers=user).json()
+    assert listed["total"] == 3  # still in the user's list, marked expired
+    assert sorted((j["title"][-1], j["expired"]) for j in listed["items"]) == [
+        ("1", True),
+        ("2", False),
+        ("3", False),
+    ]
 
     _search_and_run(app, client, settings, tmp_path, user, FakeJobSource([make_job(1)]))
     assert db(migrated_database, status)[0] == ("1", "active")
