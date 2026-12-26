@@ -309,6 +309,10 @@ uv run ruff format .     # format
 uv run mypy app          # types
 ```
 
+No Postgres handy? `bash scripts/test-local.sh` runs the same checks as CI against a throwaway
+Postgres container (needs Docker; removed afterwards). Pass a test file to run only that:
+`bash scripts/test-local.sh tests/test_outreach.py`. The full suite takes ~18 min on Windows.
+
 ## Structure
 
 ```text
