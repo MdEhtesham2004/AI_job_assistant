@@ -29,6 +29,12 @@ class FakeGotenberg:
         self.rendered.append(html)
         return FAKE_PDF
 
+    async def docx_to_pdf(self, data: bytes) -> bytes:
+        if self.fail:
+            raise ExternalServiceError("The PDF service is unreachable.")
+        self.rendered.append("docx")
+        return FAKE_PDF
+
     async def check(self) -> None:
         if self.fail:
             raise RuntimeError("down")

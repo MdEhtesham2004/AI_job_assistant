@@ -1,9 +1,11 @@
-"""Gotenberg client: HTML → PDF via headless Chromium (reuses the legacy /analyze approach)."""
+"""Gotenberg client: HTML → PDF via headless Chromium, Word → PDF via LibreOffice."""
 
 import httpx
 
 from app.core.config import Settings
 from app.core.errors import ExternalServiceError
+
+DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
 class GotenbergClient:
@@ -17,11 +19,17 @@ class GotenbergClient:
 
     async def html_to_pdf(self, html: str) -> bytes:
         files = {"files": ("index.html", html.encode("utf-8"), "text/html")}
+        return await self._convert("/forms/chromium/convert/html", files)
+
+    async def docx_to_pdf(self, data: bytes) -> bytes:
+        """A Word resume as PDF (LibreOffice keeps the user's own layout)."""
+        files = {"files": ("resume.docx", data, DOCX_MIME)}
+        return await self._convert("/forms/libreoffice/convert", files)
+
+    async def _convert(self, route: str, files: dict) -> bytes:
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.post(
-                    f"{self.base_url}/forms/chromium/convert/html", files=files
-                )
+                response = await client.post(f"{self.base_url}{route}", files=files)
         except httpx.HTTPError as exc:
             raise ExternalServiceError(
                 "The PDF service is unreachable.", details={"provider": "gotenberg"}

@@ -1,4 +1,5 @@
 import uuid
+from pathlib import PurePath
 
 from fastapi import APIRouter, Request, UploadFile, status
 
@@ -47,12 +48,13 @@ def to_summary(view: VersionView, settings: Settings) -> ResumeVersionSummary:
 
 
 def file_url(version: ResumeVersion, settings: Settings) -> str:
+    """Always a PDF: a Word upload is converted when the link is opened."""
     return download_url(
         settings,
         version.user_id,
         key=version.file_key,
-        filename=version.file_name,
-        content_type=version.mime_type,
+        filename=str(PurePath(version.file_name).with_suffix(".pdf")),
+        content_type="application/pdf",
     )
 
 
