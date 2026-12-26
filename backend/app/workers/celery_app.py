@@ -72,7 +72,7 @@ celery_app.conf.update(
         # would restart a 24 h countdown every time.
         "expire-old-jobs": {
             "task": "tasks.expire_old_jobs",
-            "schedule": crontab(hour=3, minute=15),
+            "schedule": crontab(hour=20, minute=30),
             "options": {"queue": "default", "expires": 3600},
         },
     },
