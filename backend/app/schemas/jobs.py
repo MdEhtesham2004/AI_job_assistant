@@ -65,6 +65,7 @@ class JobSummary(BaseModel):
     source: JobSource
     description_quality: DescriptionQuality
     state: UserJobState | None
+    expired: bool = False  # not returned by any search for 30 days
     first_found_at: datetime | None
     # Phase 9 (on demand): None until the user asks for a score.
     match_score: int | None = None
