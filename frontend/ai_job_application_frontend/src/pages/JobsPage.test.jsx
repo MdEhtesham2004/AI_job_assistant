@@ -16,7 +16,13 @@ describe('JobsPage', () => {
     mockApi({
       'GET /jobs': page([
         makeJob(),
-        makeJob({ id: 'j2', title: 'Flutter Dev', description_quality: 'missing', state: 'saved' }),
+        makeJob({
+          id: 'j2',
+          title: 'Flutter Dev',
+          description_quality: 'missing',
+          state: 'saved',
+          expired: true,
+        }),
       ]),
       'GET /jobs/counts': COUNTS,
     })
@@ -27,6 +33,7 @@ describe('JobsPage', () => {
       '/jobs/j1',
     )
     expect(screen.getByText('No description')).toBeInTheDocument()
+    expect(screen.getAllByText('Expired')).toHaveLength(1) // only the old job
     expect(screen.getByRole('link', { name: /Apply for React Native Developer/ })).toHaveAttribute(
       'href',
       'https://abctech.com/careers/1',
