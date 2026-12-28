@@ -418,6 +418,65 @@ describe('Email on the application page', () => {
       '(React Native Developer)',
     )
     expect(sendTo).toHaveValue('')
+    expect(screen.queryByText('No email found for this job.')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Write email' })).toBeDisabled()
+  })
+
+  it('says no email was found for the job, then lists recruiters from other jobs', async () => {
+    mockApi({
+      'GET /applications/a1': {
+        id: 'a1',
+        job: {
+          id: 'j1',
+          title: 'React Native Developer',
+          company: 'ABC Technologies',
+          location: null,
+          apply_url: null,
+        },
+        channel: 'email',
+        status: 'ready_to_apply',
+        next_action: null,
+        applied_at: null,
+        last_status_at: '2026-10-03T09:00:00Z',
+        created_at: '2026-10-03T09:00:00Z',
+        match_score: null,
+        resume: null,
+        cover_letter: null,
+        contact: null,
+        history: [],
+        allowed_next: ['withdrawn'],
+      },
+      'GET /applications/a1/email': () => jsonResponse(null),
+      'GET /integrations/gmail': CONNECTED,
+      'GET /contacts': (url) =>
+        jsonResponse(
+          page(
+            String(url).includes('approval=pending')
+              ? []
+              : [
+                  makeContact({
+                    id: 'c9',
+                    email: 'other@acme.com',
+                    approval: 'approved',
+                    job: { id: 'j9', title: 'React Native Developer', company: 'Other' },
+                  }),
+                ],
+          ),
+        ),
+    })
+    renderWithProviders(
+      <Routes>
+        <Route path="/applications/:applicationId" element={<ApplicationDetailPage />} />
+      </Routes>,
+      { route: '/applications/a1' },
+    )
+
+    const sendTo = await screen.findByLabelText('Send to')
+    expect(await screen.findByText('No email found for this job.')).toBeInTheDocument()
+    const other = screen.getByRole('option', { name: /other@acme\.com/ })
+    expect(other.closest('optgroup')).toHaveAttribute('label', 'Recruiters from other jobs')
+    expect(screen.queryByRole('group', { name: 'This job' })).not.toBeInTheDocument()
+    expect(sendTo).toHaveValue('')
     expect(screen.getByRole('button', { name: 'Write email' })).toBeDisabled()
   })
 })

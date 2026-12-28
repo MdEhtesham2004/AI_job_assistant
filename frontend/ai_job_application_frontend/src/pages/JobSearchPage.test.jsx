@@ -41,6 +41,8 @@ describe('JobSearchPage', () => {
     expect(screen.getByLabelText('Location')).toHaveValue('Hyderabad')
     expect(screen.queryByLabelText('Experience')).not.toBeInTheDocument()
     await userEvent.click(screen.getByLabelText('Remote jobs only'))
+    await userEvent.click(screen.getByLabelText('Part-time'))
+    await userEvent.click(screen.getByLabelText('Freelance / contract'))
     await userEvent.selectOptions(screen.getByLabelText('Results'), '2')
     await userEvent.click(screen.getByRole('button', { name: 'Search jobs' }))
 
@@ -59,6 +61,7 @@ describe('JobSearchPage', () => {
       country: 'in',
       date_posted: 'week',
       num_pages: 2,
+      employment_types: ['PARTTIME', 'CONTRACTOR'],
     })
 
     await userEvent.click(screen.getByRole('button', { name: 'Load more results' }))
@@ -109,6 +112,7 @@ describe('JobSearchPage', () => {
         country: 'in',
         date_posted: 'week',
         num_pages: 1,
+        employment_types: [],
         fresh: true,
       })
     })

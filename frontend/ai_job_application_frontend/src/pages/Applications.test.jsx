@@ -169,6 +169,47 @@ describe('ApplicationDetailPage', () => {
     const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/mark-applied'))
     expect(JSON.parse(call[1].body)).toEqual({ note: 'Applied on the careers page' })
   })
+
+  it("marks an unsent email application applied on the company's site", async () => {
+    let current = detail({
+      channel: 'email',
+      status: 'rejected_by_user',
+      allowed_next: ['ready_to_apply'],
+    })
+    const fetchMock = mockApi({
+      'GET /applications/a1': () => jsonResponse(current),
+      'GET /applications/a1/email': () => jsonResponse(null),
+      'GET /contacts': { items: [], total: 0, page: 1, page_size: 200 },
+      'POST /applications/a1/mark-applied': () => {
+        current = detail({
+          channel: 'portal',
+          status: 'applied',
+          applied_at: '2026-10-02T11:00:00Z',
+          allowed_next: ['responded', 'interview', 'offer', 'rejected', 'no_response', 'withdrawn'],
+        })
+        return jsonResponse(current)
+      },
+    })
+    renderWithProviders(
+      <Routes>
+        <Route path="/applications/:applicationId" element={<ApplicationDetailPage />} />
+      </Routes>,
+      { route: '/applications/a1' },
+    )
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: "I applied on the company's site" }),
+    )
+    expect(screen.getByText(/no email is sent/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    expect(await screen.findByRole('button', { name: 'Interview' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: "I applied on the company's site" }),
+    ).not.toBeInTheDocument()
+    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/mark-applied'))
+    expect(JSON.parse(call[1].body)).toEqual({ note: null, on_company_site: true })
+  })
 })
 
 describe('Prepare application on the job page', () => {

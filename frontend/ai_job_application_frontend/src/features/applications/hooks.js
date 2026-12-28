@@ -64,7 +64,7 @@ export const useMoveApplication = () =>
 
 export const useMarkApplied = () =>
   useApplicationMutation(
-    ({ id, note }) => applicationsApi.markApplied(id, note),
+    ({ id, note, onCompanySite }) => applicationsApi.markApplied(id, note, onCompanySite),
     'Marked as applied.',
   )
 

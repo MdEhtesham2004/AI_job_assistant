@@ -30,6 +30,21 @@ export function ExpiredBadge({ expired }) {
   )
 }
 
+// The application went out; later steps (interview, offer…) still mean "applied" in a list.
+const WENT_OUT = ['applied', 'responded', 'interview', 'no_response', 'offer', 'rejected']
+
+/** Applied / Not sent, so the list shows which jobs are still left to apply to. */
+export function ApplicationTag({ status }) {
+  if (!status || status === 'withdrawn') return null
+  return WENT_OUT.includes(status) ? (
+    <Badge variant="success">Applied</Badge>
+  ) : (
+    <Badge variant="outline" title="An application is prepared but has not gone out yet">
+      Not sent
+    </Badge>
+  )
+}
+
 const RUN_STATUS = {
   queued: { variant: 'outline', label: 'Queued' },
   running: { variant: 'warning', label: 'Searching…' },

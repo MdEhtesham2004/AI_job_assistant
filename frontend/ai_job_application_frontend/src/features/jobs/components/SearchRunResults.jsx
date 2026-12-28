@@ -29,6 +29,7 @@ function freshBody(q) {
     country,
     date_posted,
     num_pages,
+    employment_types: q.employment_types ?? [],
     fresh: true,
   }
 }

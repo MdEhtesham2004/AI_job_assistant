@@ -19,15 +19,18 @@ export function ApplicationEmailCard({ application }) {
   const gmail = useGmailStatus().data
   const email = useApplicationEmail(application.id)
   const jobId = application.job.id
-  const contacts = useContacts({ approval: 'approved', page_size: 200 }).data?.items ?? []
-  const waiting = useContacts({ job_id: jobId, approval: 'pending' }).data?.items ?? []
+  const approvedQuery = useContacts({ approval: 'approved', page_size: 200 })
+  const waitingQuery = useContacts({ job_id: jobId, approval: 'pending' })
+  const contacts = approvedQuery.data?.items ?? []
+  const waiting = waitingQuery.data?.items ?? []
   const draft = useDraftEmail(application.id)
   const [contactId, setContactId] = useState('')
-  // This job's contacts first.
-  const options = [...contacts].sort((a, b) => (b.job?.id === jobId) - (a.job?.id === jobId))
+  const own = contacts.filter((c) => c.job?.id === jobId)
+  const others = contacts.filter((c) => c.job?.id !== jobId)
+  const noneForJob =
+    approvedQuery.isSuccess && waitingQuery.isSuccess && !own.length && !waiting.length
   // Never pre-pick another job's contact: two posts can share a title but not a poster.
-  const own = options.find((c) => c.job?.id === jobId)
-  const chosen = contactId || application.contact?.id || own?.id || ''
+  const chosen = contactId || application.contact?.id || own[0]?.id || ''
   const current = email.data
   const canDraft =
     DRAFTABLE.includes(application.status) &&
@@ -56,6 +59,16 @@ export function ApplicationEmailCard({ application }) {
 
         {canDraft && (
           <div className="space-y-2 rounded-md border p-3">
+            {noneForJob && (
+              <p role="status" className="text-sm">
+                <span className="font-medium">No email found for this job.</span>{' '}
+                <span className="text-muted-foreground">
+                  {application.job.apply_url
+                    ? "Apply through the job's Apply link, or send it to a recruiter from another job below."
+                    : 'You can send it to a recruiter from another job below.'}
+                </span>
+              </p>
+            )}
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="email-contact">Send to</Label>
               <Select
@@ -65,22 +78,36 @@ export function ApplicationEmailCard({ application }) {
               >
                 {!chosen && (
                   <option value="">
-                    {options.length ? 'Choose who to send it to' : 'No approved contacts'}
+                    {contacts.length ? 'Choose who to send it to' : 'No approved contacts'}
                   </option>
                 )}
-                {options.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.email}
-                    {c.name ? ` — ${c.name}` : ''}
-                    {c.job?.id === jobId ? ' (this job)' : c.job ? ` (${c.job.title})` : ''}
-                  </option>
-                ))}
-                {waiting.map((c) => (
-                  <option key={c.id} value={c.id} disabled>
-                    {c.email}
-                    {c.name ? ` — ${c.name}` : ''} (this job, approve in Contacts first)
-                  </option>
-                ))}
+                {(own.length > 0 || waiting.length > 0) && (
+                  <optgroup label="This job">
+                    {own.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.email}
+                        {c.name ? ` — ${c.name}` : ''}
+                      </option>
+                    ))}
+                    {waiting.map((c) => (
+                      <option key={c.id} value={c.id} disabled>
+                        {c.email}
+                        {c.name ? ` — ${c.name}` : ''} (approve in Contacts first)
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {others.length > 0 && (
+                  <optgroup label="Recruiters from other jobs">
+                    {others.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.email}
+                        {c.name ? ` — ${c.name}` : ''}
+                        {c.job ? ` (${c.job.title})` : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </Select>
               <p className="text-xs text-muted-foreground">
                 Only approved contacts can be chosen.{' '}

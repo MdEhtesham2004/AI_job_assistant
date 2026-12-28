@@ -20,7 +20,11 @@ export const applicationsApi = {
   update: (id, changes) => api.patch(`/applications/${id}`, changes),
   move: (id, toStatus, note) =>
     api.post(`/applications/${id}/status`, { to_status: toStatus, note: note || null }),
-  markApplied: (id, note) => api.post(`/applications/${id}/mark-applied`, { note: note || null }),
+  markApplied: (id, note, onCompanySite = false) =>
+    api.post(`/applications/${id}/mark-applied`, {
+      note: note || null,
+      ...(onCompanySite && { on_company_site: true }),
+    }),
   exportCsv: (filters) =>
     api.download(`/applications/export.csv?${toQuery(filters)}`, 'applications.csv'),
 }
