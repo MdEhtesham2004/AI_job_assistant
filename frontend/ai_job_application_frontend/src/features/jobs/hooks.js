@@ -46,6 +46,21 @@ export function useUpdateJob(id) {
   })
 }
 
+/** Save / hide / restore the jobs ticked in the list (one page at most, so one call each). */
+export function useSetJobsState() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ ids, state }) => Promise.all(ids.map((id) => jobsApi.update(id, { state }))),
+    onSuccess: (jobs, { state }) =>
+      toast.success(
+        `${jobs.length} job${jobs.length === 1 ? '' : 's'} ${{ saved: 'saved', skipped: 'hidden' }[state] ?? 'restored'}.`,
+      ),
+    onError: (error) => toast.error(error.message),
+    // Some may have changed even when one failed: refresh either way.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.jobs.all() }),
+  })
+}
+
 /** Quick state change from a list row (save / skip / restore). */
 export function useSetJobState() {
   const queryClient = useQueryClient()

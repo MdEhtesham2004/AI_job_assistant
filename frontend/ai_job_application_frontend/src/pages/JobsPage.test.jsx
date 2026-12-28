@@ -22,6 +22,7 @@ describe('JobsPage', () => {
           description_quality: 'missing',
           state: 'saved',
           expired: true,
+          application_status: 'interview',
         }),
       ]),
       'GET /jobs/counts': COUNTS,
@@ -34,6 +35,7 @@ describe('JobsPage', () => {
     )
     expect(screen.getByText('No description')).toBeInTheDocument()
     expect(screen.getAllByText('Expired')).toHaveLength(1) // only the old job
+    expect(screen.getAllByText('Applied')).toHaveLength(1) // an interview still means applied
     expect(screen.getByRole('link', { name: /Apply for React Native Developer/ })).toHaveAttribute(
       'href',
       'https://abctech.com/careers/1',
@@ -154,5 +156,34 @@ describe('JobsPage', () => {
       const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')
       expect(JSON.parse(patch[1].body)).toEqual({ state: 'skipped' })
     })
+  })
+
+  it('saves the ticked jobs together', async () => {
+    const fetchMock = mockApi({
+      'GET /jobs': page([
+        makeJob(),
+        makeJob({ id: 'j2', title: 'Flutter Dev' }),
+        makeJob({ id: 'j3', title: 'Go Dev' }),
+      ]),
+      'GET /jobs/counts': COUNTS,
+      'PATCH /jobs/j1': () => jsonResponse(makeJob({ state: 'saved' })),
+      'PATCH /jobs/j2': () => jsonResponse(makeJob({ id: 'j2', state: 'saved' })),
+    })
+    renderWithProviders(<JobsPage />)
+
+    await userEvent.click(await screen.findByLabelText('Select React Native Developer'))
+    await userEvent.click(screen.getByLabelText('Select Flutter Dev'))
+    expect(screen.getByText('· 2 selected')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await vi.waitFor(() => {
+      const patches = fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')
+      expect(patches.map(([url]) => String(url).split('/').at(-1)).sort()).toEqual(['j1', 'j2'])
+      for (const [, init] of patches) expect(JSON.parse(init.body)).toEqual({ state: 'saved' })
+    })
+    await vi.waitFor(() => expect(screen.queryByText(/selected/)).not.toBeInTheDocument())
+
+    await userEvent.click(screen.getByLabelText('Select all on this page'))
+    expect(screen.getByText('· 3 selected')).toBeInTheDocument()
   })
 })

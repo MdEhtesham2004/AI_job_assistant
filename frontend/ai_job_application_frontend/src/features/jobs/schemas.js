@@ -18,7 +18,16 @@ export const searchSchema = z.object({
   ...searchFields,
   date_posted: z.string(),
   num_pages: z.number().int().min(1).max(3),
+  employment_types: z.array(z.string()),
 })
+
+// JSearch's job types; none ticked = any type.
+export const EMPLOYMENT_TYPES = [
+  { value: 'FULLTIME', label: 'Full-time' },
+  { value: 'PARTTIME', label: 'Part-time' },
+  { value: 'CONTRACTOR', label: 'Freelance / contract' },
+  { value: 'INTERN', label: 'Internship' },
+]
 
 export const savedSearchSchema = z
   .object({

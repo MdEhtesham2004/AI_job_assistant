@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 
 import { DECISION_LABELS } from '../api'
 import { useSetJobState } from '../hooks'
-import { ExpiredBadge, JobStateBadge, QualityBadge } from './JobBadges'
+import { ApplicationTag, ExpiredBadge, JobStateBadge, QualityBadge } from './JobBadges'
 import { MatchScoreAction } from './MatchScore'
 
 const TONE_TEXT = {
@@ -47,14 +47,31 @@ function ScoreCell({ job }) {
 }
 
 /** One job in a list: score, title, company, place, freshness, state and quick actions. */
-export function JobRow({ job, label }) {
+export function JobRow({ job, label, selected, onSelect }) {
   const setState = useSetJobState()
   const change = (state) => setState.mutate({ id: job.id, state })
   const hidden = job.state === 'skipped' || job.state === 'archived'
   const fresh = job.match_score !== null && job.match_score !== undefined && !job.score_stale
 
   return (
-    <li className="grid grid-cols-[3.75rem_minmax(0,1fr)] gap-x-4 gap-y-2 px-5 py-4 transition-colors hover:bg-muted/40 sm:grid-cols-[3.75rem_minmax(0,1fr)_auto] sm:items-center">
+    <li
+      className={cn(
+        'grid gap-x-4 gap-y-2 px-5 py-4 transition-colors hover:bg-muted/40 sm:items-center',
+        onSelect
+          ? 'grid-cols-[auto_3.75rem_minmax(0,1fr)] sm:grid-cols-[auto_3.75rem_minmax(0,1fr)_auto]'
+          : 'grid-cols-[3.75rem_minmax(0,1fr)] sm:grid-cols-[3.75rem_minmax(0,1fr)_auto]',
+        selected && 'bg-primary/5',
+      )}
+    >
+      {onSelect && (
+        <input
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={Boolean(selected)}
+          onChange={(e) => onSelect(e.target.checked)}
+          aria-label={`Select ${job.title}`}
+        />
+      )}
       <ScoreCell job={job} />
       <div className="min-w-0">
         <Link
@@ -76,6 +93,7 @@ export function JobRow({ job, label }) {
             </span>
           )}
           {label}
+          <ApplicationTag status={job.application_status} />
           {/* Only what's worth noticing: the score shows "Analyzed", the tab shows "New". */}
           {!['new', 'analyzed'].includes(job.state) && <JobStateBadge state={job.state} />}
           <ExpiredBadge expired={job.expired} />
@@ -85,7 +103,12 @@ export function JobRow({ job, label }) {
           {!fresh && <MatchScoreAction job={job} hideBadge />}
         </div>
       </div>
-      <div className="col-start-2 flex shrink-0 items-center gap-1 sm:col-start-auto">
+      <div
+        className={cn(
+          'flex shrink-0 items-center gap-1 sm:col-start-auto',
+          onSelect ? 'col-start-3' : 'col-start-2',
+        )}
+      >
         {job.apply_url && (
           <a
             href={job.apply_url}

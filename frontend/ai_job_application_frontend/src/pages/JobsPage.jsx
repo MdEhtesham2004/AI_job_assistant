@@ -1,4 +1,13 @@
-import { ChevronDown, Download, FileUp, Gauge, SlidersHorizontal } from 'lucide-react'
+import {
+  Bookmark,
+  ChevronDown,
+  Download,
+  EyeOff,
+  FileUp,
+  Gauge,
+  RotateCcw,
+  SlidersHorizontal,
+} from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
@@ -18,6 +27,7 @@ import {
   useExportJobs,
   useJobCounts,
   useJobs,
+  useSetJobsState,
 } from '@/features/jobs/hooks'
 import { useDismiss } from '@/lib/useDismiss'
 import { cn } from '@/lib/utils'
@@ -110,6 +120,23 @@ export default function JobsPage() {
   }
   const counts = useJobCounts().data
   const data = jobs.data
+  const [selected, setSelected] = useState(() => new Set())
+  const setJobsState = useSetJobsState()
+  // Only what is on screen counts, so a tick on another page or tab is never acted on.
+  const picked = data?.items.filter((job) => selected.has(job.id)) ?? []
+  const allPicked = Boolean(data?.items.length) && picked.length === data.items.length
+  const pick = (id, on) =>
+    setSelected((old) => {
+      const next = new Set(old)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  const bulk = (state) =>
+    setJobsState.mutate(
+      { ids: picked.map((job) => job.id), state },
+      { onSettled: () => setSelected(new Set()) },
+    )
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1
 
   /** Change URL params; any filter change goes back to page 1. */
@@ -305,6 +332,62 @@ export default function JobsPage() {
         />
       )}
 
+      {data?.items.length > 0 && (
+        <div className="mb-2 flex min-h-9 flex-wrap items-center gap-2 px-1 text-sm">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              checked={allPicked}
+              onChange={(e) =>
+                setSelected(new Set(e.target.checked ? data.items.map((job) => job.id) : []))
+              }
+            />
+            Select all on this page
+          </label>
+          {picked.length > 0 && (
+            <>
+              <span className="text-muted-foreground">· {picked.length} selected</span>
+              {filters.state === 'skipped' ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={setJobsState.isPending}
+                  onClick={() => bulk('new')}
+                >
+                  <RotateCcw />
+                  Restore
+                </Button>
+              ) : (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={setJobsState.isPending}
+                    onClick={() => bulk('saved')}
+                  >
+                    <Bookmark />
+                    Save
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={setJobsState.isPending}
+                    onClick={() => bulk('skipped')}
+                  >
+                    <EyeOff />
+                    Hide
+                  </Button>
+                </>
+              )}
+              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+                Clear
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+
       <Card id="jobs-list" role="tabpanel" aria-label="Jobs">
         <CardContent className="p-0">
           <ul className={cn('divide-y', jobs.isPlaceholderData && 'opacity-60')}>
@@ -324,7 +407,12 @@ export default function JobsPage() {
               </li>
             )}
             {data?.items.map((job) => (
-              <JobRow key={job.id} job={job} />
+              <JobRow
+                key={job.id}
+                job={job}
+                selected={selected.has(job.id)}
+                onSelect={(on) => pick(job.id, on)}
+              />
             ))}
           </ul>
         </CardContent>

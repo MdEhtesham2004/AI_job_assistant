@@ -18,7 +18,7 @@ import { SavedSearchDialog } from '@/features/jobs/components/SavedSearchDialog'
 import { useUsage } from '@/features/dashboard/api'
 import { SearchRunResults } from '@/features/jobs/components/SearchRunResults'
 import { useRecentSearches, useStartSearch, useSuggestedRoles } from '@/features/jobs/hooks'
-import { searchSchema, toSearchBody } from '@/features/jobs/schemas'
+import { EMPLOYMENT_TYPES, searchSchema, toSearchBody } from '@/features/jobs/schemas'
 import { applyServerErrors } from '@/lib/forms'
 import { formatRelative } from '@/lib/format'
 
@@ -48,6 +48,7 @@ export default function JobSearchPage() {
       date_posted: 'week',
       num_pages: 1,
       remote_only: false,
+      employment_types: [],
       country: 'in',
     },
   })
@@ -58,6 +59,7 @@ export default function JobSearchPage() {
         ...toSearchBody(values),
         date_posted: values.date_posted,
         num_pages: values.num_pages,
+        employment_types: values.employment_types,
       })
       setRunId(started.run_id)
     } catch (error) {
@@ -132,6 +134,24 @@ export default function JobSearchPage() {
                 <div className="flex items-end pb-2">
                   <CheckboxField label="Remote jobs only" registration={register('remote_only')} />
                 </div>
+                <fieldset className="sm:col-span-2">
+                  <legend className="mb-1.5 text-sm font-medium">
+                    Job type <span className="font-normal text-muted-foreground">(none = any)</span>
+                  </legend>
+                  <div className="flex flex-wrap gap-x-5 gap-y-2">
+                    {EMPLOYMENT_TYPES.map((type) => (
+                      <label key={type.value} className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-primary"
+                          value={type.value}
+                          {...register('employment_types')}
+                        />
+                        {type.label}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
                 <div className="flex flex-wrap gap-2 sm:col-span-2">
                   <Button type="submit" disabled={isSubmitting}>
                     <Search />
