@@ -137,7 +137,12 @@ async def test_jsearch_sends_the_query_and_key(jsearch_settings: Settings) -> No
         return_value=httpx.Response(200, json={"status": "OK", "data": [SAMPLE, {"x": 1}]})
     )
     query = JobQuery(
-        "React Native", "Hyderabad", Experience.UNDER_3_YEARS, remote_only=True, num_pages=2
+        "React Native",
+        "Hyderabad",
+        Experience.UNDER_3_YEARS,
+        remote_only=True,
+        employment_types=("CONTRACTOR", "PARTTIME"),
+        num_pages=2,
     )
 
     jobs = await JSearchSource(jsearch_settings).search(query)
@@ -151,6 +156,7 @@ async def test_jsearch_sends_the_query_and_key(jsearch_settings: Settings) -> No
     assert params["country"] == "in" and params["date_posted"] == "week"
     assert params["num_pages"] == "2"
     assert params["work_from_home"] == "true"
+    assert params["employment_types"] == "CONTRACTOR,PARTTIME"
     # search-v2 returns nothing when job_requirements is set, so it is never sent.
     assert "job_requirements" not in params
 

@@ -33,6 +33,7 @@ class JobQuery:
     location: str | None = None
     experience: Experience | None = None
     remote_only: bool = False
+    employment_types: tuple[str, ...] = ()  # JSearch values; empty = any type
     country: str = "in"
     date_posted: str = "week"
     page: int = 1  # first JSearch page to fetch

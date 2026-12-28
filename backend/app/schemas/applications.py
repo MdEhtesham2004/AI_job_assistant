@@ -37,6 +37,8 @@ class StatusChange(BaseModel):
 
 class MarkApplied(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
+    # An unsent email application the user applied to on the company's site instead.
+    on_company_site: bool = False
 
 
 class ApplicationJob(BaseModel):

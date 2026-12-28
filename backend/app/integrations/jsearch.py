@@ -41,6 +41,8 @@ class JSearchSource:
         }
         if query.remote_only:
             params["work_from_home"] = "true"
+        if query.employment_types:
+            params["employment_types"] = ",".join(query.employment_types)
         # No `job_requirements`: search-v2 returns 0 jobs whenever it is set (checked live
         # 2026-12-25, same query: 10 jobs without it, 0 with it), so query.experience is ignored.
         return params
