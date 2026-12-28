@@ -320,10 +320,22 @@ describe('Email on the application page', () => {
       },
       'GET /applications/a1/email': () => jsonResponse(null),
       'GET /integrations/gmail': CONNECTED,
-      'GET /contacts': page([
-        makeContact({ id: 'c9', email: 'other@acme.com', approval: 'approved', job: null }),
-        makeContact({ approval: 'approved' }),
-      ]),
+      'GET /contacts': (url) =>
+        jsonResponse(
+          page(
+            String(url).includes('approval=pending')
+              ? []
+              : [
+                  makeContact({
+                    id: 'c9',
+                    email: 'other@acme.com',
+                    approval: 'approved',
+                    job: null,
+                  }),
+                  makeContact({ approval: 'approved' }),
+                ],
+          ),
+        ),
       'POST /applications/a1/email/draft': { task_id: 't1' },
       'GET /tasks/t1': { id: 't1', type: 'email_draft', status: 'running', progress: 10 },
     })
@@ -347,6 +359,66 @@ describe('Email on the application page', () => {
       expect(JSON.parse(call[1].body)).toEqual({ contact_id: 'c1' })
     })
     expect(screen.queryByRole('button', { name: 'Send for approval' })).not.toBeInTheDocument()
+  })
+
+  it("never pre-picks another job's contact; this job's pending one shows greyed out", async () => {
+    mockApi({
+      'GET /applications/a1': {
+        id: 'a1',
+        job: {
+          id: 'j1',
+          title: 'React Native Developer',
+          company: 'ABC Technologies',
+          location: null,
+          apply_url: null,
+        },
+        channel: 'email',
+        status: 'ready_to_apply',
+        next_action: null,
+        applied_at: null,
+        last_status_at: '2026-10-03T09:00:00Z',
+        created_at: '2026-10-03T09:00:00Z',
+        match_score: null,
+        resume: null,
+        cover_letter: null,
+        contact: null,
+        history: [],
+        allowed_next: ['withdrawn'],
+      },
+      'GET /applications/a1/email': () => jsonResponse(null),
+      'GET /integrations/gmail': CONNECTED,
+      'GET /contacts': (url) =>
+        jsonResponse(
+          page(
+            String(url).includes('approval=pending')
+              ? [makeContact({ id: 'c2', email: 'poster@acme.com', name: 'Divya' })]
+              : [
+                  makeContact({
+                    id: 'c9',
+                    email: 'other@acme.com',
+                    approval: 'approved',
+                    job: { id: 'j9', title: 'React Native Developer', company: 'Other' },
+                  }),
+                ],
+          ),
+        ),
+    })
+    renderWithProviders(
+      <Routes>
+        <Route path="/applications/:applicationId" element={<ApplicationDetailPage />} />
+      </Routes>,
+      { route: '/applications/a1' },
+    )
+
+    const sendTo = await screen.findByLabelText('Send to')
+    const waiting = await screen.findByRole('option', { name: /poster@acme\.com/ })
+    expect(waiting).toBeDisabled()
+    expect(waiting).toHaveTextContent('approve in Contacts first')
+    expect(screen.getByRole('option', { name: /other@acme\.com/ })).toHaveTextContent(
+      '(React Native Developer)',
+    )
+    expect(sendTo).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Write email' })).toBeDisabled()
   })
 })
 
