@@ -45,6 +45,7 @@ class JobRepository(BaseRepository[Job]):
         country: str | None,
         remote_only: bool,
         posted_since: datetime,
+        employment_types: Sequence[str] = (),
         seen_since: datetime,
         limit: int,
     ) -> Sequence[Job]:
@@ -63,6 +64,11 @@ class JobRepository(BaseRepository[Job]):
             stmt = stmt.where(func.lower(Job.country) == country.lower())
         if remote_only:
             stmt = stmt.where(Job.is_remote.is_(True))
+        if employment_types:
+            # Stored as JSearch's label ("Full–time", "Part-time", "Contractor", "Internship").
+            stmt = stmt.where(
+                or_(*(Job.employment_type.ilike(TYPE_LIKE[t]) for t in employment_types))
+            )
         if location:
             pattern = f"%{_escape_like(location)}%"
             stmt = stmt.where(
@@ -267,6 +273,14 @@ class UserJobRepository(OwnedRepository[UserJob]):
         for state, count in rows.all():
             counts[UserJobState(state).value] = count
         return counts
+
+
+TYPE_LIKE = {
+    "FULLTIME": "%full%",
+    "PARTTIME": "%part%",
+    "CONTRACTOR": "%contract%",
+    "INTERN": "%intern%",
+}
 
 
 def _escape_like(value: str) -> str:

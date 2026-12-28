@@ -59,6 +59,7 @@ def to_summary(view: JobView) -> JobSummary:
         description_quality=view.quality,
         state=user_job.state if user_job else None,
         expired=job.status is JobStatus.EXPIRED,
+        application_status=view.application_status,
         first_found_at=user_job.first_found_at if user_job else None,
         match_score=view.analysis.match_score if view.analysis else None,
         decision=view.analysis.decision if view.analysis else None,

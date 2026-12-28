@@ -480,6 +480,15 @@ def test_new_search_is_answered_from_the_shared_catalog(
     _search_and_run(app, client, catalog, tmp_path, second, source, remote_only=True)
     assert len(source.queries) == 4
 
+    # Job types: the catalog answers only with jobs of the chosen type.
+    part_time = {"employment_types": ["PARTTIME", "CONTRACTOR", "PARTTIME"]}
+    _search_and_run(app, client, catalog, tmp_path, second, source, **part_time)
+    assert len(source.queries) == 5  # the catalog has no part-time jobs yet
+    assert source.queries[-1].employment_types == ("CONTRACTOR", "PARTTIME")
+    db(migrated_database, "UPDATE jobs SET employment_type = 'Part-time'")
+    run = _search_and_run(app, client, catalog, tmp_path, second, source, **part_time)
+    assert (len(source.queries), run["query"]["from_catalog"]) == (5, True)
+
 
 def test_scheduled_search_is_not_answered_with_jobs_the_user_already_has(
     app: FastAPI, client: TestClient, migrated_database: str, settings: Settings, tmp_path: Path

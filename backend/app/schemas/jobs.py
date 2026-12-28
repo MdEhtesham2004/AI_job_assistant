@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 from app.domain.jobs import Experience
 from app.models.enums import (
     AnalysisDecision,
+    ApplicationStatus,
     DescriptionQuality,
     JobSource,
     SearchRunStatus,
@@ -16,6 +17,8 @@ from app.models.enums import (
 )
 
 DatePosted = Literal["all", "today", "3days", "week", "month"]
+# JSearch's job types; none chosen means any type. CONTRACTOR covers freelance work.
+EmploymentType = Literal["FULLTIME", "PARTTIME", "CONTRACTOR", "INTERN"]
 MAX_PAGES_PER_REQUEST = 3
 # "Load more" stops here: 10 pages ≈ 100 jobs for one search.
 MAX_PAGES_PER_SEARCH = 10
@@ -33,6 +36,7 @@ class JobSearchRequest(BaseModel):
     location: str | None = Field(default=None, max_length=100)
     experience: Experience | None = None
     remote_only: bool = False
+    employment_types: list[EmploymentType] = Field(default_factory=list, max_length=4)
     country: str = Field(default="in", pattern=r"^[a-zA-Z]{2}$")
     date_posted: DatePosted = "week"
     # JSearch pages of ~10 jobs fetched at once (more results, more quota).
@@ -46,6 +50,11 @@ class JobSearchRequest(BaseModel):
     @classmethod
     def _lower(cls, value: str) -> str:
         return value.lower()
+
+    @field_validator("employment_types")
+    @classmethod
+    def _unique(cls, value: list[str]) -> list[str]:
+        return sorted(set(value))  # same choice, same cache key
 
 
 class JobSearchStarted(BaseModel):
@@ -66,6 +75,7 @@ class JobSummary(BaseModel):
     description_quality: DescriptionQuality
     state: UserJobState | None
     expired: bool = False  # not returned by any search for 30 days
+    application_status: ApplicationStatus | None = None  # your application, if any
     first_found_at: datetime | None
     # Phase 9 (on demand): None until the user asks for a score.
     match_score: int | None = None

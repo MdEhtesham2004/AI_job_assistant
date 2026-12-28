@@ -4,13 +4,21 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.errors import ConflictError, NotFoundError, ValidationAppError
 from app.domain.jobs import classify_description
 from app.models.analysis import JobAnalysis
-from app.models.enums import DescriptionQuality, JobSource, SearchRunStatus, UserJobState
+from app.models.applications import Application
+from app.models.enums import (
+    ApplicationStatus,
+    DescriptionQuality,
+    JobSource,
+    SearchRunStatus,
+    UserJobState,
+)
 from app.models.jobs import Job, JobSearchRun, UserJob
 from app.models.system import Task
 from app.repositories.analyses import JobAnalysisRepository
@@ -55,6 +63,7 @@ class JobView:
     # Best match score: for the active resume, else an older one (then `score_stale`).
     analysis: JobAnalysis | None = None
     active_version_id: uuid.UUID | None = None
+    application_status: ApplicationStatus | None = None  # your application for it, if any
 
     @property
     def score_stale(self) -> bool:
@@ -227,13 +236,25 @@ class JobService:
         return version.id if version else None
 
     async def _scored(self, views: Sequence[JobView]) -> Sequence[JobView]:
-        """Attach each job's best match score (Phase 9)."""
+        """Attach each job's best match score (Phase 9) and your application's status."""
         version_id = await self._active_version_id()
+        job_ids = [view.job.id for view in views]
         best = await JobAnalysisRepository(self.session, owner_id=self.user_id).best_for_jobs(
-            [view.job.id for view in views], version_id
+            job_ids, version_id
         )
+        rows = await self.session.execute(
+            select(Application.job_id, Application.status).where(
+                Application.user_id == self.user_id, Application.job_id.in_(job_ids)
+            )
+        )
+        applied = {job_id: status for job_id, status in rows}
         return [
-            replace(view, analysis=best.get(view.job.id), active_version_id=version_id)
+            replace(
+                view,
+                analysis=best.get(view.job.id),
+                active_version_id=version_id,
+                application_status=applied.get(view.job.id),
+            )
             for view in views
         ]
 

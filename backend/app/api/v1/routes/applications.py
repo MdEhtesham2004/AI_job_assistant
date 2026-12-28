@@ -262,5 +262,9 @@ async def mark_applied(
     body: MarkApplied | None = None,
 ) -> ApplicationDetail:
     svc = service(db, user)
-    application = await svc.mark_applied(application_id, body.note if body else None)
+    application = await svc.mark_applied(
+        application_id,
+        body.note if body else None,
+        on_company_site=bool(body and body.on_company_site),
+    )
     return to_detail(await svc.view(application), request.app.state.settings)

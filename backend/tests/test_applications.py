@@ -188,6 +188,45 @@ def test_invalid_moves_are_rejected(
     assert detail["allowed_next"] == ["withdrawn"]
 
 
+def test_unsent_email_application_applied_on_the_company_site_counts_as_applied(
+    app: FastAPI, client: TestClient, migrated_database: str, settings: Settings, tmp_path: Path
+) -> None:
+    jobs = [make_job(n, description=JD) for n in (1, 2, 3)]
+    user, job_ids, _ = _setup(app, client, migrated_database, settings, tmp_path, jobs=jobs)
+    ready, rejected, queued = (
+        _create(client, user, j, channel="email").json()["id"] for j in job_ids
+    )
+    for app_id, status in ((rejected, "rejected_by_user"), (queued, "waiting_for_approval")):
+        db(migrated_database, f"UPDATE applications SET status = '{status}' WHERE id = '{app_id}'")
+
+    def site(app_id: str):  # type: ignore[no-untyped-def]
+        return client.post(
+            f"{API}/applications/{app_id}/mark-applied",
+            json={"on_company_site": True},
+            headers=user,
+        )
+
+    for app_id in (ready, rejected):
+        detail = site(app_id).json()
+        assert (detail["channel"], detail["status"]) == ("portal", "applied")
+        assert detail["applied_at"] and "interview" in detail["allowed_next"]
+    history = client.get(f"{API}/applications/{rejected}", headers=user).json()["history"]
+    assert {"ready_to_apply", "applied"} <= {h["to_status"] for h in history}  # same instant
+    in_queue = site(queued)  # its email waits for approval: reject it first
+    assert in_queue.status_code == 409
+
+    data = client.get(f"{API}/dashboard", headers=user).json()
+    assert (data["applied_total"], data["emails_sent"]) == (2, 0)
+    assert data["stages"]["applied"] == 2
+    # The job list tags each job with its application, so you can see what is left to apply.
+    listed = client.get(f"{API}/jobs", headers=user).json()["items"]
+    assert sorted(j["application_status"] for j in listed) == [
+        "applied",
+        "applied",
+        "waiting_for_approval",
+    ]
+
+
 def test_documents_lock_after_the_application_went_out(
     app: FastAPI, client: TestClient, migrated_database: str, settings: Settings, tmp_path: Path
 ) -> None:

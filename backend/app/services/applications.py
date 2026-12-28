@@ -52,6 +52,9 @@ EDITABLE = frozenset(
     }
 )
 
+# An email application with no email in the queue or sent can still switch to the company site.
+SWITCHABLE = frozenset({ApplicationStatus.READY_TO_APPLY, ApplicationStatus.REJECTED_BY_USER})
+
 
 @dataclass(frozen=True)
 class ApplicationView:
@@ -242,17 +245,32 @@ class ApplicationService:
             application.applied_at = now
         self._record(application, current, source, note, evidence)
 
-    async def mark_applied(self, application_id: uuid.UUID, note: str | None) -> Application:
-        """Portal/referral: the user applied on the company's site (or via a referral)."""
+    async def mark_applied(
+        self, application_id: uuid.UUID, note: str | None, *, on_company_site: bool = False
+    ) -> Application:
+        """Portal/referral: the user applied on the company's site (or via a referral).
+
+        `on_company_site`: an email application whose email never went out becomes a
+        portal one first, so nothing is mailed and it counts as applied like any other.
+        """
         application = await self._get(application_id)
         if application.channel is ApplicationChannel.EMAIL:
-            raise ConflictError(
-                "Email applications are marked applied when the email is sent.",
-                code="INVALID_TRANSITION",
-            )
-        return await self.transition(
-            application_id, ApplicationStatus.APPLIED, note=note or "Marked as applied"
+            if not on_company_site or application.status not in SWITCHABLE:
+                raise ConflictError(
+                    "Email applications are marked applied when the email is sent.",
+                    code="INVALID_TRANSITION",
+                )
+            application.channel = ApplicationChannel.PORTAL
+            if application.status is ApplicationStatus.REJECTED_BY_USER:
+                self.apply(application, ApplicationStatus.READY_TO_APPLY, note="Email not sent")
+        self.apply(
+            application,
+            ApplicationStatus.APPLIED,
+            note=note
+            or ("Applied on the company's site" if on_company_site else "Marked as applied"),
         )
+        await self.session.commit()
+        return application
 
     async def update(self, application_id: uuid.UUID, changes: dict[str, Any]) -> Application:
         application = await self._get(application_id)

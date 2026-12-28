@@ -323,6 +323,7 @@ class Meter:
             "location": _norm(query.location),
             "experience": query.experience.value if query.experience else None,
             "remote_only": query.remote_only,
+            "employment_types": sorted(query.employment_types),
             "country": query.country.lower(),
             "date_posted": query.date_posted,
             "page": query.page,
