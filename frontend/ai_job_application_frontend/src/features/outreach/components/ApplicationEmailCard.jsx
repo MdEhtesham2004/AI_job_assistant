@@ -18,14 +18,16 @@ const DRAFTABLE = ['ready_to_apply', 'waiting_for_approval', 'rejected_by_user',
 export function ApplicationEmailCard({ application }) {
   const gmail = useGmailStatus().data
   const email = useApplicationEmail(application.id)
+  const jobId = application.job.id
   const contacts = useContacts({ approval: 'approved', page_size: 200 }).data?.items ?? []
+  const waiting = useContacts({ job_id: jobId, approval: 'pending' }).data?.items ?? []
   const draft = useDraftEmail(application.id)
   const [contactId, setContactId] = useState('')
   // This job's contacts first.
-  const options = [...contacts].sort(
-    (a, b) => (b.job?.id === application.job.id) - (a.job?.id === application.job.id),
-  )
-  const chosen = contactId || application.contact?.id || options[0]?.id || ''
+  const options = [...contacts].sort((a, b) => (b.job?.id === jobId) - (a.job?.id === jobId))
+  // Never pre-pick another job's contact: two posts can share a title but not a poster.
+  const own = options.find((c) => c.job?.id === jobId)
+  const chosen = contactId || application.contact?.id || own?.id || ''
   const current = email.data
   const canDraft =
     DRAFTABLE.includes(application.status) &&
@@ -61,17 +63,27 @@ export function ApplicationEmailCard({ application }) {
                 value={chosen}
                 onChange={(e) => setContactId(e.target.value)}
               >
-                {options.length === 0 && <option value="">No approved contacts</option>}
+                {!chosen && (
+                  <option value="">
+                    {options.length ? 'Choose who to send it to' : 'No approved contacts'}
+                  </option>
+                )}
                 {options.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.email}
                     {c.name ? ` — ${c.name}` : ''}
-                    {c.job?.id === application.job.id ? ' (this job)' : ''}
+                    {c.job?.id === jobId ? ' (this job)' : c.job ? ` (${c.job.title})` : ''}
+                  </option>
+                ))}
+                {waiting.map((c) => (
+                  <option key={c.id} value={c.id} disabled>
+                    {c.email}
+                    {c.name ? ` — ${c.name}` : ''} (this job, approve in Contacts first)
                   </option>
                 ))}
               </Select>
               <p className="text-xs text-muted-foreground">
-                Only approved contacts are listed.{' '}
+                Only approved contacts can be chosen.{' '}
                 <Link to="/contacts" className="text-primary hover:underline">
                   Manage contacts
                 </Link>
