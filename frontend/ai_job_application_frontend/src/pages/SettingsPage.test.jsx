@@ -83,6 +83,22 @@ describe('SettingsPage', () => {
     expect(screen.getByText(/Today.s matches/)).toBeInTheDocument()
   })
 
+  it('lists hidden companies and shows one again', async () => {
+    let settings = { ...SETTINGS, hidden_companies: ['Acme', 'Globex'] }
+    mockApi({
+      'GET /users/me/settings': () => jsonResponse(settings),
+      'PATCH /users/me/settings': (_url, init) =>
+        jsonResponse((settings = { ...settings, ...JSON.parse(init.body) })),
+    })
+    renderWithProviders(<SettingsPage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Show Acme again' }))
+
+    await vi.waitFor(() => expect(screen.queryByText('Acme')).not.toBeInTheDocument())
+    expect(screen.getByText('Globex')).toBeInTheDocument()
+    expect(settings.hidden_companies).toEqual(['Globex'])
+  })
+
   it('switches on the daily apply pipeline at a chosen hour', async () => {
     const fetchMock = mockApi({
       'GET /users/me/settings': { ...SETTINGS, automation_hour: 10 },

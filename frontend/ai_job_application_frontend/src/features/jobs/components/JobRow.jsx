@@ -1,8 +1,10 @@
 import { Bookmark, BookmarkCheck, ExternalLink, EyeOff, RotateCcw } from 'lucide-react'
 import { Link } from 'react-router'
+import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useHideCompany } from '@/features/account/hooks'
 import { scoreTone } from '@/features/resumes/score'
 import { formatRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -51,6 +53,20 @@ function ScoreCell({ job }) {
 export function JobRow({ job, label, selected, onSelect }) {
   const setState = useSetJobState()
   const change = (state) => setState.mutate({ id: job.id, state })
+  const hideCompany = useHideCompany()
+  const hide = () =>
+    setState.mutate(
+      { id: job.id, state: 'skipped' },
+      {
+        onSuccess: () =>
+          toast.success('Job hidden.', {
+            action: {
+              label: `Hide all from ${job.company}`,
+              onClick: () => hideCompany.mutate({ company: job.company, hidden: true }),
+            },
+          }),
+      },
+    )
   const years = yearsAsked(job)
   const hidden = job.state === 'skipped' || job.state === 'archived'
   const fresh = job.match_score !== null && job.match_score !== undefined && !job.score_stale
@@ -155,7 +171,7 @@ export function JobRow({ job, label, selected, onSelect }) {
               variant="ghost"
               size="sm"
               disabled={setState.isPending}
-              onClick={() => change('skipped')}
+              onClick={hide}
               aria-label={`Hide ${job.title}`}
             >
               <EyeOff />

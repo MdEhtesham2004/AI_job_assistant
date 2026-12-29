@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   Bookmark,
   BookmarkCheck,
+  Building2,
   ClipboardPaste,
   ExternalLink,
   EyeOff,
@@ -18,6 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { PrepareApplicationCard } from '@/features/applications/components/PrepareApplicationCard'
+import { sameCompany, useHideCompany, useSettings } from '@/features/account/hooks'
 import { yearsAsked } from '@/features/jobs/api'
 import { AnalysisPanel } from '@/features/jobs/components/AnalysisPanel'
 import { InterviewPrepCard } from '@/features/hunt/components/InterviewPrepCard'
@@ -66,6 +68,11 @@ function salary(job) {
 
 function JobDetail({ job }) {
   const update = useUpdateJob(job.id)
+  const settings = useSettings()
+  const hideCompany = useHideCompany()
+  const companyHidden = Boolean(
+    settings.data?.hidden_companies?.some((name) => sameCompany(name, job.company)),
+  )
   const [pasteOpen, setPasteOpen] = useState(false)
   const setState = (state) => update.mutate({ state })
   const hidden = job.state === 'skipped' || job.state === 'archived'
@@ -117,6 +124,14 @@ function JobDetail({ job }) {
                 </Button>
               </>
             )}
+            <Button
+              variant="outline"
+              disabled={hideCompany.isPending}
+              onClick={() => hideCompany.mutate({ company: job.company, hidden: !companyHidden })}
+            >
+              <Building2 />
+              {companyHidden ? 'Show company again' : 'Hide company'}
+            </Button>
           </>
         }
       />
