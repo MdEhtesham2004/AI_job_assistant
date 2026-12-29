@@ -73,6 +73,9 @@ class JobSummary(BaseModel):
     apply_url: str | None
     source: JobSource
     description_quality: DescriptionQuality
+    # Years of experience the description asks for; None when it does not say.
+    years_min: int | None = None
+    years_max: int | None = None
     state: UserJobState | None
     expired: bool = False  # not returned by any search for 30 days
     application_status: ApplicationStatus | None = None  # your application, if any

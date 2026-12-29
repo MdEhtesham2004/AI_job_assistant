@@ -4,9 +4,10 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, exists, func, or_, select
+from sqlalchemy import ColumnElement, Select, case, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 
+from app.domain.jobs import asked_years
 from app.models.analysis import JobAnalysis
 from app.models.enums import (
     ContactSource,
@@ -144,9 +145,10 @@ class JobRepository(BaseRepository[Job]):
 
     async def insert_new(self, values: dict[str, Any]) -> Job | None:
         """Insert unless (source, external_id) exists (a parallel worker won the race)."""
+        years_min, years_max = asked_years(values["title"], values.get("description"))
         job_id = await self.session.scalar(
             insert(Job)
-            .values(**values)
+            .values(**values, years_min=years_min, years_max=years_max)
             .on_conflict_do_nothing(index_elements=["source", "external_id"])
             .returning(Job.id)
         )
@@ -173,6 +175,7 @@ class JobFilters:
     remote_only: bool = False
     sort: str = "posted"  # posted | found | company | score
     min_score: int | None = None
+    max_years: int | None = None  # jobs asking for more years are left out; not stated stays
     # Scores count for sorting/filtering only when made with this (the active) resume version.
     active_version_id: uuid.UUID | None = None
     # Phase 9 batch scoring: only jobs without a score for the active resume.
@@ -220,6 +223,11 @@ class UserJobRepository(OwnedRepository[UserJob]):
         )
         if filters.min_score is not None:
             query = query.where(JobAnalysis.match_score >= filters.min_score)
+        if filters.max_years is not None:
+            asked = case(
+                (UserJob.description_override.is_not(None), UserJob.years_min), else_=Job.years_min
+            )
+            query = query.where(or_(asked.is_(None), asked <= filters.max_years))
         if filters.unscored_only:
             query = query.where(JobAnalysis.id.is_(None))
         if filters.state is None:

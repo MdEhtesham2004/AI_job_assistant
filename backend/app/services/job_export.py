@@ -24,6 +24,7 @@ COLUMNS = [
     ("posted_at", "Posted"),
     ("state", "State"),
     ("description_quality", "Description"),
+    ("years", "Experience asked"),
     ("apply_url", "Apply link"),
     ("found_at", "Found"),
     ("notes", "Notes"),
@@ -33,6 +34,12 @@ COLUMNS = [
     ("scored_at", "Scored"),
 ]
 DESCRIPTION_COLUMN = ("description", "Job description")
+
+
+def years_text(low: int | None, high: int | None) -> str | None:
+    if low is None:
+        return None
+    return f"{low}+ yrs" if high is None else f"{low}–{high} yrs"
 
 
 def safe_cell(value: Any) -> str:

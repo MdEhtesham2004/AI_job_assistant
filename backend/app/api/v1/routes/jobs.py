@@ -46,6 +46,7 @@ def service(request: Request, db: DbSession, user: ApprovedUser) -> JobService:
 
 def to_summary(view: JobView) -> JobSummary:
     job, user_job = view.job, view.user_job
+    years_min, years_max = view.years
     return JobSummary(
         id=job.id,
         title=job.title,
@@ -57,6 +58,8 @@ def to_summary(view: JobView) -> JobSummary:
         apply_url=job.apply_url,
         source=job.source,
         description_quality=view.quality,
+        years_min=years_min,
+        years_max=years_max,
         state=user_job.state if user_job else None,
         expired=job.status is JobStatus.EXPIRED,
         application_status=view.application_status,
@@ -178,6 +181,7 @@ def job_filters(
     location: Annotated[str | None, Query(max_length=100)] = None,
     remote_only: bool = False,
     min_score: Annotated[int | None, Query(ge=0, le=100)] = None,
+    max_years: Annotated[int | None, Query(ge=0, le=50)] = None,
     sort: Literal["posted", "found", "company", "score"] = "posted",
 ) -> JobFilters:
     """Shared by the list, the CSV export and batch scoring: the same view everywhere."""
@@ -189,6 +193,7 @@ def job_filters(
         location=location,
         remote_only=remote_only,
         min_score=min_score,
+        max_years=max_years,
         sort=sort,
     )
 

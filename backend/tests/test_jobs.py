@@ -262,6 +262,46 @@ def test_filters_and_sorting(
     assert (page["total"], len(page["items"])) == (2, 1)
 
 
+def test_experience_filter_keeps_jobs_that_do_not_say(
+    app: FastAPI, client: TestClient, migrated_database: str, settings: Settings, tmp_path: Path
+) -> None:
+    _, user = make_user(client, migrated_database, "a@example.com")
+    jobs = [
+        make_job(1, company="Senior", description="Needs 8+ years of experience"),
+        make_job(2, company="Mid", description="Needs 3-5 years of experience"),
+        make_job(3, company="Silent", description="Build apps"),
+    ]
+    source = FakeJobSource(jobs)
+    run = _search_and_run(app, client, settings, tmp_path, user, source)
+    asked = {j["company"]: (j["years_min"], j["years_max"]) for j in run["jobs"]}
+    assert asked == {"Senior": (8, None), "Mid": (3, 5), "Silent": (None, None)}
+
+    def companies(query: str) -> list[str]:
+        body = client.get(f"{API}?{query}", headers=user).json()
+        return [job["company"] for job in body["items"]]
+
+    assert companies("max_years=3") == ["Mid", "Silent"]
+    assert companies("max_years=2") == ["Silent"]
+    assert companies("max_years=8") == ["Senior", "Mid", "Silent"]
+    export = client.get(f"{API}/export.csv?max_years=3", headers=user).content.decode()
+    assert "3–5 yrs" in export and "Senior" not in export
+
+    # Your own pasted description decides for you; removing it brings the shared one back.
+    ids = {job["company"]: job["id"] for job in run["jobs"]}
+    pasted = client.patch(
+        f"{API}/{ids['Senior']}", json={"description": "1-2 years of experience"}, headers=user
+    ).json()
+    assert (pasted["years_min"], pasted["years_max"]) == (1, 2)
+    assert companies("max_years=2") == ["Senior", "Silent"]
+    client.patch(f"{API}/{ids['Senior']}", json={"description": ""}, headers=user)
+    assert companies("max_years=2") == ["Silent"]
+
+    # A longer description from a later search updates the number.
+    jobs[2] = make_job(3, company="Silent", description="Build apps. 6+ years of experience")
+    _search_and_run(app, client, settings, tmp_path, user, source)
+    assert companies("max_years=2") == []
+
+
 def test_pasted_description_makes_a_partial_job_usable(
     app: FastAPI, client: TestClient, migrated_database: str, settings: Settings, tmp_path: Path
 ) -> None:

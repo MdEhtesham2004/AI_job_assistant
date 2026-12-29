@@ -17,7 +17,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.jobs import NormalizedJob, classify_description
+from app.domain.jobs import NormalizedJob, asked_years, classify_description
 from app.models.enums import JobSource, JobStatus
 from app.models.jobs import Job
 from app.repositories.jobs import JobRepository, JobSearchRunRepository, UserJobRepository
@@ -48,6 +48,7 @@ async def upsert_job(session: AsyncSession, item: NormalizedJob, dedupe_days: in
         if len(item.description or "") > len(existing.description or ""):
             existing.description = item.description
             existing.description_quality = classify_description(item.description)
+        existing.years_min, existing.years_max = asked_years(existing.title, existing.description)
         existing.raw = item.raw
         await session.flush()
         return await _canonical(session, existing)
