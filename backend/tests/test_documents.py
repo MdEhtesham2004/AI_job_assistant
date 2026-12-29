@@ -5,11 +5,13 @@ import json
 import re
 from pathlib import Path
 
+import pytest
 import respx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
+from app.services import documents
 from app.services.cover_letters import compose, problems
 from app.workers.runner import Outcome
 from tests.fakes import FAKE_PDF, FakeGotenberg, FakeJobSource, chat_response, make_job
@@ -149,9 +151,45 @@ def test_tailored_resume_is_a_new_version_for_the_job(
 
 
 @respx.mock
-def test_tailoring_refuses_invented_facts(
+def test_invented_facts_are_replaced_by_the_original_text(
     app: FastAPI, client: TestClient, migrated_database: str, settings: Settings, tmp_path: Path
 ) -> None:
+    invented = copy.deepcopy(TAILORED)
+    invented["skills"].append("Kubernetes")
+    invented["experience"][0]["highlights"] = ["Cut costs by 77%"]
+    route = respx.post(AI_URL).mock(return_value=chat_response(invented))
+    _, user, job_id = _setup(app, client, migrated_database, settings, tmp_path)
+
+    task_id = client.post(f"{JOBS}/{job_id}/tailored-resume", headers=user).json()["task_id"]
+
+    assert _run(app, settings, tmp_path, task_id) is Outcome.SUCCEEDED
+    assert route.call_count == 2  # the AI gets one chance to fix it first
+    tailored = client.get(f"{JOBS}/{job_id}/documents", headers=user).json()["tailored"]
+    first = PARSED["experience"][0]
+    assert tailored["restored"] == [
+        "Removed the skill “Kubernetes”",
+        f"Original text of “{first['title']}”",
+    ]
+    assert tailored["parsed"]["experience"][0] == first
+    assert tailored["parsed"]["summary"] == TAILORED["summary"]  # truthful parts stay tailored
+    assert tailored["warnings"] == []
+
+    edited = client.put(
+        f"/api/v1/resumes/versions/{tailored['id']}/content", json=tailored["parsed"], headers=user
+    )
+    assert edited.json()["tailored"]["restored"] == []
+
+
+@respx.mock
+def test_tailoring_is_refused_when_the_repair_does_not_help(
+    app: FastAPI,
+    client: TestClient,
+    migrated_database: str,
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(documents, "restore_ungrounded", lambda candidate, *_: (candidate, []))
     invented = copy.deepcopy(TAILORED)
     invented["experience"][0]["company"] = "Google"
     route = respx.post(AI_URL).mock(return_value=chat_response(invented))

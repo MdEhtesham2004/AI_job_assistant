@@ -71,6 +71,8 @@ class ResumeVersion(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     parse_error: Mapped[str | None] = mapped_column(Text)
     content_html: Mapped[str | None] = mapped_column(Text)
+    # Tailored resumes: parts the truth check removed or put back (until the user edits it).
+    restored: Mapped[list[str] | None] = mapped_column(JSONB)
 
     __table_args__ = (
         UniqueConstraint("resume_id", "version_no"),
