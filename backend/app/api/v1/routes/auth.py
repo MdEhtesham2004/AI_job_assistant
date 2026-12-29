@@ -1,8 +1,10 @@
 import structlog
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Request, Response, status
+from starlette.datastructures import State
 
 from app.api.deps import ClientDep, CurrentUser, DbSession, RateLimiterDep, SettingsDep
 from app.core.config import Settings
+from app.integrations.mail import MailNotConfiguredError
 from app.schemas.auth import (
     ChangePasswordRequest,
     ForgotPasswordRequest,
@@ -18,7 +20,7 @@ from app.services.auth import AuthService, ClientInfo, Session
 router = APIRouter(prefix="/auth", tags=["auth"])
 logger = structlog.get_logger("app.auth")
 
-FORGOT_PASSWORD_MESSAGE = "If an account exists for this email, a reset link has been sent."
+FORGOT_PASSWORD_MESSAGE = "If an account exists for this email, a reset link is on its way."
 
 
 def _cookie_path(settings: Settings) -> str:
@@ -146,24 +148,35 @@ async def change_password(
     return _session_response(response, session, settings)
 
 
+async def _start_password_reset(state: State, email: str, client: ClientInfo) -> None:
+    try:
+        async with state.session_factory() as db:
+            await AuthService(db, state.settings).request_password_reset(
+                email, client, state.dispatcher
+            )
+    except Exception:
+        logger.exception("auth.password_reset_request_failed")
+
+
 @router.post(
     "/forgot-password",
     response_model=MessageResponse,
     status_code=status.HTTP_202_ACCEPTED,
-    summary="Request a password-reset link (email delivery arrives in Phase 12)",
+    summary="Email a password-reset link",
 )
 async def forgot_password(
     body: ForgotPasswordRequest,
-    db: DbSession,
+    request: Request,
+    background: BackgroundTasks,
     settings: SettingsDep,
     client: ClientDep,
     limiter: RateLimiterDep,
 ) -> MessageResponse:
     limiter.check(_client_key(client, "forgot"), limit=5, window_seconds=300)
-    token = await AuthService(db, settings).request_password_reset(body.email, client)
-    if token and settings.app_env == "development":
-        # No mail sender yet (Phase 12). Development only: show the token in the server log.
-        logger.info("auth.password_reset_token_dev_only", reset_token=token)
+    if not settings.mail_configured and settings.app_env != "development":
+        raise MailNotConfiguredError()  # for every address, so it says nothing about accounts
+    # After the response: neither its text nor its timing tells whether the account exists.
+    background.add_task(_start_password_reset, request.app.state, body.email, client)
     return MessageResponse(message=FORGOT_PASSWORD_MESSAGE)
 
 

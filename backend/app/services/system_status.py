@@ -146,6 +146,17 @@ class SystemStatusService:
                 if self.settings.celery_enabled
                 else ServiceCheck(status="disabled")
             ),
+            "mail": (
+                ServiceCheck(
+                    status="ok",
+                    details={
+                        "host": self.settings.smtp_host,
+                        "sender": self.settings.mail_sender,
+                    },
+                )
+                if self.settings.mail_configured
+                else ServiceCheck(status="not_configured")
+            ),
         }
         degraded = any(check.status == "error" for check in services.values())
         return SystemStatus(

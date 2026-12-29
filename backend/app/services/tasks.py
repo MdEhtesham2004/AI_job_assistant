@@ -37,6 +37,7 @@ TASK_QUEUES: dict[str, str] = {
     "email_draft": "ai",
     "email_send": "email",
     "automation_run": "ai",
+    "password_reset_email": "email",
 }
 
 

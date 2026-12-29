@@ -33,6 +33,10 @@ class UserRepository(BaseRepository[User]):
         # email is citext → comparison is case-insensitive in the database.
         return await self.session.scalar(select(User).where(User.email == email))
 
+    async def lock(self, user: User) -> None:
+        """Reload the row and hold it until commit (one password reset at a time)."""
+        await self.session.refresh(user, with_for_update=True)
+
     async def search(
         self, *, status: UserFilter, query: str | None, limit: int, offset: int
     ) -> tuple[Sequence[User], int]:

@@ -12,6 +12,7 @@ from app.core.config import Settings
 from app.core.errors import ExternalServiceError
 from app.domain.jobs import JobQuery, NormalizedJob
 from app.integrations.ai import AiClient
+from app.integrations.mail import OutgoingMail
 from app.integrations.storage import LocalStorage
 from app.workers.runner import Services
 
@@ -38,6 +39,17 @@ class FakeGotenberg:
     async def check(self) -> None:
         if self.fail:
             raise RuntimeError("down")
+
+
+class FakeMailer:
+    def __init__(self, *, error: Exception | None = None) -> None:
+        self.error = error
+        self.sent: list[OutgoingMail] = []
+
+    async def send(self, mail: OutgoingMail) -> None:
+        if self.error:
+            raise self.error
+        self.sent.append(mail)
 
 
 LONG_JD = (
@@ -88,6 +100,7 @@ def fake_services(settings: Settings, tmp_path: Path, **overrides: Any) -> Servi
         gotenberg=FakeGotenberg(),  # type: ignore[arg-type]
         ai=AiClient(settings, redis),
         redis=redis,
+        mailer=FakeMailer(),
     )
     for key, value in overrides.items():
         setattr(services, key, value)
