@@ -10,12 +10,14 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 import respx
 from fakeredis.aioredis import FakeRedis
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
+from app.core.errors import ExternalServiceError
 from app.db.session import create_engine, create_session_factory
 from app.domain.outreach import asks_not_to_be_contacted, is_bounce, reply_subject
 from app.integrations.ai import AiClient
@@ -298,6 +300,146 @@ def test_do_not_contact_reply_blocks_the_sender(
 
     assert [(b["email"], b["source"]) for b in blocked] == [(RECRUITER, "reply")]
     assert detail["status"] == "rejected"
+
+
+# ---------- outages: no reply may get lost ----------
+
+
+def _new_mail(url: str, *message_ids: str) -> None:
+    """Later polls: Gmail's history (since id 100) lists these new messages in our thread."""
+    db(url, "UPDATE oauth_accounts SET gmail_history_id = '100'")
+    added = [
+        {"message": {"id": message_id, "threadId": "thread-1", "labelIds": ["INBOX"]}}
+        for message_id in message_ids
+    ]
+    respx.get(HISTORY, params__contains={"startHistoryId": "100"}).mock(
+        return_value=httpx.Response(
+            200, json={"historyId": "101", "history": [{"messagesAdded": added}]}
+        )
+    )
+
+
+def _history_id(url: str) -> str:
+    ((history_id,),) = db(url, "SELECT gmail_history_id FROM oauth_accounts")
+    return str(history_id)
+
+
+@respx.mock
+def test_a_reply_gmail_could_not_deliver_is_read_on_the_next_poll(
+    app: FastAPI,
+    client: TestClient,
+    migrated_database: str,
+    gmail_settings: Settings,
+    tmp_path: Path,
+) -> None:
+    user_id, user, application, _, _ = _sent_application(
+        app, client, migrated_database, gmail_settings, tmp_path
+    )
+    # Old enough for a follow-up: none may be drafted while a reply is still unread.
+    db(migrated_database, "UPDATE emails SET sent_at = now() - interval '8 days'")
+    _new_mail(migrated_database, "r-1")
+    invite = gmail_message("r-1", text="Can we schedule an interview on Thursday?")
+    respx.get(f"{MESSAGES}/r-1").mock(
+        side_effect=[httpx.Response(503), httpx.Response(200, json=invite)]
+    )
+    respx.post(AI_URL).mock(return_value=_reading("interview_invite", 0.92))
+
+    with pytest.raises(ExternalServiceError):
+        _poll(app, gmail_settings, user_id)
+    after_outage = _history_id(migrated_database)
+    drafts = client.get(f"{API}/outbox?status=draft", headers=user).json()["items"]
+    second = _poll(app, gmail_settings, user_id)
+    detail = client.get(f"{API}/applications/{application['id']}", headers=user).json()
+
+    assert after_outage == "100" and drafts == []
+    assert second.replies == 1 and _history_id(migrated_database) == "101"
+    assert detail["status"] == "interview"
+
+
+@respx.mock
+def test_a_message_deleted_in_gmail_does_not_hold_up_the_next_reply(
+    app: FastAPI,
+    client: TestClient,
+    migrated_database: str,
+    gmail_settings: Settings,
+    tmp_path: Path,
+) -> None:
+    user_id, _, _, _, _ = _sent_application(
+        app, client, migrated_database, gmail_settings, tmp_path
+    )
+    _new_mail(migrated_database, "gone", "r-1")
+    respx.get(f"{MESSAGES}/gone").mock(return_value=httpx.Response(404))
+    respx.get(f"{MESSAGES}/r-1").mock(
+        return_value=httpx.Response(200, json=gmail_message("r-1", text="Thanks, noted."))
+    )
+    respx.post(AI_URL).mock(return_value=_reading("other", 0.9))
+
+    result = _poll(app, gmail_settings, user_id)
+
+    assert result.replies == 1 and result.errors == []
+    assert _history_id(migrated_database) == "101"
+
+
+@respx.mock
+def test_a_reply_the_ai_cannot_read_is_kept_and_the_user_is_told(
+    app: FastAPI,
+    client: TestClient,
+    migrated_database: str,
+    gmail_settings: Settings,
+    tmp_path: Path,
+) -> None:
+    user_id, user, application, _, _ = _sent_application(
+        app, client, migrated_database, gmail_settings, tmp_path
+    )
+    _reply_in_thread(gmail_message("r-1", text="Can we schedule an interview on Thursday?"))
+    respx.post(AI_URL).mock(return_value=httpx.Response(503))
+
+    result = _poll(app, gmail_settings, user_id)
+    (reply,) = client.get(f"{API}/applications/{application['id']}/replies", headers=user).json()
+    notes = client.get(f"{API}/notifications", headers=user).json()["items"]
+
+    assert result.replies == 1 and result.errors == []
+    assert "Thursday" in reply["body_text"] and reply["classification"] is None
+    (note,) = [n for n in notes if n["type"] == "reply_received"]
+    assert note["title"].startswith("New reply:")
+    assert note["link"] == f"/applications/{application['id']}"
+
+
+@respx.mock
+def test_one_broken_reply_is_reported_and_the_next_one_is_still_read(
+    app: FastAPI,
+    client: TestClient,
+    migrated_database: str,
+    gmail_settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id, user, application, _, _ = _sent_application(
+        app, client, migrated_database, gmail_settings, tmp_path
+    )
+    _new_mail(migrated_database, "bad", "r-1")
+    for message_id in ("bad", "r-1"):
+        respx.get(f"{MESSAGES}/{message_id}").mock(
+            return_value=httpx.Response(200, json=gmail_message(message_id, text="An interview?"))
+        )
+    respx.post(AI_URL).mock(return_value=_reading("interview_invite", 0.92))
+    handle = ReplyTracker.handle
+
+    async def sometimes_broken(self, original, message, result):  # type: ignore[no-untyped-def]
+        if message.message_id == "bad":
+            raise RuntimeError("boom")
+        return await handle(self, original, message, result)
+
+    monkeypatch.setattr(ReplyTracker, "handle", sometimes_broken)
+
+    result = _poll(app, gmail_settings, user_id)
+    detail = client.get(f"{API}/applications/{application['id']}", headers=user).json()
+    notes = [n["title"] for n in client.get(f"{API}/notifications", headers=user).json()["items"]]
+
+    assert result.replies == 1 and len(result.errors) == 1
+    assert detail["status"] == "interview"
+    assert "A reply could not be processed" in notes
+    assert _history_id(migrated_database) == "101"
 
 
 # ---------- follow-ups and no-response ----------

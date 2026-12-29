@@ -1,12 +1,15 @@
 """Reply tracking (Module 09): read new mail in our threads, classify, update statuses.
 
 Runs every 5 minutes (Beat). Gmail's history API returns only what changed since the last
-poll, so a quiet mailbox costs one call. Rules:
+poll, so a quiet mailbox costs one call. Our place in that history is saved only after every
+new message was read: if Gmail fails halfway, the next poll reads the same messages again
+(stored ones are skipped), and no follow-up is drafted while replies may be unread. Rules:
 - bounce → email bounced, contact invalid, application failed;
 - AI category with confidence ≥ 0.80 → status change (source = email_reply);
   below → the user is asked to confirm in the application timeline;
 - "do not contact me" → the sender goes on the do-not-contact list;
-- any reply cancels a pending follow-up.
+- any reply cancels a pending follow-up;
+- the AI cannot read it (budget used up, service down) → the user is told to read it.
 Also here: follow-up drafts after `follow_up_days`, `no_response` after `no_response_days`.
 """
 
@@ -22,7 +25,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.errors import AppError, ConflictError, LimitExceededError, NotFoundError
+from app.core.errors import (
+    AppError,
+    ConflictError,
+    ExternalServiceError,
+    LimitExceededError,
+    NotFoundError,
+)
 from app.domain.outreach import (
     CONFIDENCE_AUTO,
     IDEMPOTENCY_HEADER,
@@ -113,6 +122,11 @@ class PollResult:
         return self.__dict__.copy()
 
 
+def _gone(exc: ExternalServiceError) -> bool:
+    """The user deleted this message or thread in Gmail: there is nothing left to read."""
+    return exc.details.get("status") == 404
+
+
 def _allowed(application: Application, target: ApplicationStatus) -> bool:
     try:
         check(
@@ -142,21 +156,23 @@ class ReplyTracker:
 
     async def _new_refs(
         self, gmail: GmailApi, account: OAuthAccount, tracked: dict[str, Email]
-    ) -> list[MessageRef]:
+    ) -> tuple[list[MessageRef], str]:
+        """New messages and the history id to save once all of them were read."""
         if account.gmail_history_id:
             try:
-                refs, newest = await gmail.history(account.gmail_history_id)
-                account.gmail_history_id = newest
-                return refs
+                return await gmail.history(account.gmail_history_id)
             except HistoryExpiredError:
                 logger.info("replies.history_expired", user_id=str(self.user_id))
         # First poll, or Gmail forgot our point: read the tracked threads once.
         _, newest = await gmail.profile()
-        refs = []
+        refs: list[MessageRef] = []
         for thread_id in tracked:
-            refs += await gmail.thread_refs(thread_id)
-        account.gmail_history_id = newest
-        return refs
+            try:
+                refs += await gmail.thread_refs(thread_id)
+            except ExternalServiceError as exc:
+                if not _gone(exc):
+                    raise
+        return refs, newest
 
     def _is_ours(self, message: GmailMessage, account: OAuthAccount) -> bool:
         """Mail we sent (application, follow-up) or the user's own reply to someone else."""
@@ -173,27 +189,51 @@ class ReplyTracker:
             result.errors.append("Gmail read access was not granted — reconnect Gmail.")
             return result
         gmail, account = await GmailAccountService(self.session, self.user_id, self.settings).api()
-        tracked = await self.emails.tracked_threads(datetime.now(UTC) - timedelta(days=TRACK_DAYS))
-        refs = await self._new_refs(gmail, account, tracked)
-        account.last_synced_at = datetime.now(UTC)
-        await self.session.commit()
-        result.checked = True
+        since = datetime.now(UTC) - timedelta(days=TRACK_DAYS)
+        tracked = await self.emails.tracked_threads(since)
+        refs, newest = await self._new_refs(gmail, account, tracked)
         for ref in refs:
             original = tracked.get(ref.thread_id)
             if original is None or "DRAFT" in ref.label_ids:
                 continue
             if await self.emails.by_gmail_id(ref.message_id):
                 continue  # already stored (or one of ours)
-            message = await gmail.message(ref.message_id)
+            try:
+                message = await gmail.message(ref.message_id)
+            except ExternalServiceError as exc:
+                if _gone(exc):
+                    continue
+                raise  # Gmail trouble: the history id is not saved, so the next poll retries
             if self._is_ours(message, account):
                 continue
             result.new_messages += 1
             try:
                 await self.handle(original, message, result)
-            except AppError as exc:
+            except Exception as exc:
+                # Retrying would fail the same way and hold up every later reply: move on,
+                # but tell the user there is something to read.
+                logger.exception("replies.handle_failed", gmail_message_id=ref.message_id)
                 await self.session.rollback()
-                result.errors.append(exc.message)
-                logger.warning("replies.handle_failed", error=exc.message)
+                result.errors.append(
+                    exc.message if isinstance(exc, AppError) else "A reply could not be processed."
+                )
+                # The rollback expired everything loaded so far; load it again.
+                await self.session.refresh(account)
+                tracked = await self.emails.tracked_threads(since)
+                notify(
+                    self.session,
+                    self.user_id,
+                    type="reply_received",
+                    title="A reply could not be processed",
+                    body=f"From {message.from_name or message.from_address}. Read it in Gmail.",
+                    link="/applications",
+                    severity=NotificationSeverity.WARNING,
+                )
+                await self.session.commit()
+        account.gmail_history_id = newest
+        account.last_synced_at = datetime.now(UTC)
+        await self.session.commit()
+        result.checked = True
         await self.follow_ups(result)
         await self.no_response(result)
         return result
@@ -249,7 +289,8 @@ class ReplyTracker:
                 ),
                 output=ReplyReading,
             )
-        except LimitExceededError as exc:
+        except (LimitExceededError, ExternalServiceError) as exc:
+            # The reply is already stored, so no later poll reads it again: tell the user now.
             notify(
                 self.session,
                 self.user_id,
@@ -581,6 +622,11 @@ async def poll_all(session: AsyncSession, settings: Settings, ai: AiClient) -> d
         except AppError as exc:
             await session.rollback()
             logger.warning("replies.poll_failed", user_id=str(user_id), error=exc.message)
+            summary["errors"] += 1
+            continue
+        except Exception:  # one user's problem must not stop everyone else's replies
+            await session.rollback()
+            logger.exception("replies.poll_crashed", user_id=str(user_id))
             summary["errors"] += 1
             continue
         summary["accounts"] += 1
