@@ -40,7 +40,7 @@ from app.services.cover_letters import body_of, compose, problems
 from app.services.cover_letters import render_html as letter_html
 from app.services.resume_files import PDF_MIME
 from app.services.resume_improve import render_html as resume_html
-from app.services.resume_improve import resume_text, ungrounded_facts
+from app.services.resume_improve import restore_ungrounded, resume_text, ungrounded_facts
 from app.services.tasks import TaskDispatcher, TaskService
 
 JOB_ENTITY = "job"
@@ -163,6 +163,7 @@ async def generate_tailored(
         original.model_dump(), _job_input(job, user_job), hints.emphasize, hints.do_not_claim
     )
     tailored: ParsedResume | None = None
+    restored: list[str] = []
     found: list[str] = []
     for _ in range(2):  # one retry with the problems listed
         result = await AiService(session, ai).complete_json(
@@ -187,7 +188,10 @@ async def generate_tailored(
             {"role": "assistant", "content": result.data.model_dump_json()},
             prompts.retry_message([f"invented {p}" for p in found]),
         ]
-    if tailored is None:
+    if tailored is None:  # still invented facts: put the original text back where they are
+        tailored, restored = restore_ungrounded(candidate, original, source.text_content or "")
+        found = tailored_problems(tailored, source)
+    if found:
         raise DocumentRejectedError(
             "The AI kept adding facts that are not in your resume ("
             + ", ".join(found[:5])
@@ -214,6 +218,7 @@ async def generate_tailored(
             parsed=tailored.model_dump(),
             parse_status=ParseStatus.PARSED,
             content_html=html,
+            restored=restored or None,
         )
     )
 
@@ -444,6 +449,7 @@ class DocumentService:
         version.parsed = content.model_dump()
         version.text_content = resume_text(content)
         version.content_html = html
+        version.restored = None  # described the generated text, not the edited one
         version.file_key, version.file_size = key, size
         await self.session.commit()
         await self.storage.delete(old_key)

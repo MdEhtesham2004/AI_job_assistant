@@ -6,6 +6,7 @@ ATS-friendly (one column, real text, standard headings) and rendered the same wa
 
 import re
 from html import escape
+from typing import Any
 
 from app.prompts.resumes import ParsedResume
 
@@ -56,6 +57,62 @@ def ungrounded_facts(improved: ParsedResume, original: ParsedResume, source_text
         if number not in known_numbers:
             problems.append(f"number '{number}'")
     return problems
+
+
+# Section → the fields that tell which original entry a rewritten one came from.
+_ENTRY_KEYS = {
+    "experience": ("title", "company"),
+    "education": ("degree", "institution"),
+    "projects": ("name",),
+}
+
+
+def restore_ungrounded(
+    candidate: ParsedResume, original: ParsedResume, source_text: str
+) -> tuple[ParsedResume, list[str]]:
+    """Take out every part that fails `ungrounded_facts` → (resume, what was changed).
+    Skills and certifications are removed; other parts get their original text back."""
+    blank = original.model_copy(
+        update={"headline": None, "summary": None, "skills": [], "certifications": []}
+        | {section: [] for section in _ENTRY_KEYS}
+    )
+
+    def invented(part: str, value: Any) -> bool:
+        return bool(ungrounded_facts(blank.model_copy(update={part: value}), original, source_text))
+
+    fixed: dict[str, Any] = {}
+    changes: list[str] = []
+    for part, label in (("skills", "skill"), ("certifications", "certification")):
+        items = getattr(candidate, part)
+        wrong = [item for item in items if invented(part, [item])]
+        fixed[part] = [item for item in items if item not in wrong]
+        changes += [f"Removed the {label} “{item}”" for item in wrong]
+    if invented("summary", candidate.summary):
+        fixed["summary"] = original.summary
+        changes.append("Original summary")
+    for section, fields in _ENTRY_KEYS.items():
+
+        def key(entry: Any, fields: tuple[str, ...] = fields) -> tuple[str, ...]:
+            return tuple(_norm(getattr(entry, field)) for field in fields)
+
+        originals = getattr(original, section)
+        # Each original is used once; an entry that matches none brings the whole section back.
+        unused = {key(entry): entry for entry in originals}
+        entries: list[Any] = []
+        restored: list[str] = []
+        for entry in getattr(candidate, section):
+            source = unused.pop(key(entry), None)
+            if not invented(section, [entry]):
+                entries.append(entry)
+            elif source is not None:
+                entries.append(source)
+                restored.append(f"Original text of “{getattr(source, fields[0])}”")
+            else:
+                entries, restored = originals, [f"Original {section} section"]
+                break
+        fixed[section] = entries
+        changes += restored
+    return candidate.model_copy(update=fixed), changes
 
 
 def dropped_facts(improved: ParsedResume, original: ParsedResume) -> list[str]:

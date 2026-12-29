@@ -68,6 +68,7 @@ def to_read(docs: JobDocuments, settings: Settings) -> JobDocumentsRead:
                 emphasized_skills=emphasized(ParsedResume.model_validate(tailored.parsed), job_text)
                 if tailored.parsed
                 else [],
+                restored=tailored.restored or [],
                 keywords=docs.keywords,
             )
             if tailored

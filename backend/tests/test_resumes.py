@@ -19,6 +19,7 @@ from app.services.resume_files import UnsupportedFileError, detect, extract_text
 from app.services.resume_improve import (
     dropped_facts,
     render_html,
+    restore_ungrounded,
     resume_text,
     ungrounded_facts,
 )
@@ -90,6 +91,33 @@ def test_image_only_pdf_is_rejected() -> None:
 
 
 # ---------- grounding ----------
+
+
+def test_restore_puts_the_original_back_only_where_facts_were_invented() -> None:
+    original = ParsedResume.model_validate(PARSED)
+    source = "\n".join(RESUME_LINES)
+    assert len(original.experience) > 1
+
+    def restore(**changes: object) -> tuple[ParsedResume, list[str]]:
+        fixed, notes = restore_ungrounded(original.model_copy(update=changes), original, source)
+        assert ungrounded_facts(fixed, original, source) == []
+        return fixed, notes
+
+    assert restore() == (original, [])
+    first, *others = original.experience
+    reworded = others[0].model_copy(update={"highlights": ["Reworded"]})
+    wrong_number = first.model_copy(update={"highlights": ["Grew sales by 77%"]})
+
+    fixed, notes = restore(experience=[reworded, wrong_number, *others[1:]], summary="77 awards")
+    assert fixed.experience == [reworded, first, *others[1:]]  # order and good entries stay
+    assert fixed.summary == original.summary
+    assert notes == ["Original summary", f"Original text of “{first.title}”"]
+
+    # An invented employer matches no original job, so the whole section comes back.
+    invented = first.model_copy(update={"company": "Google"})
+    fixed, notes = restore(experience=[reworded, invented], certifications=["Nobel Prize"])
+    assert (fixed.experience, fixed.certifications) == (original.experience, [])
+    assert notes == ["Removed the certification “Nobel Prize”", "Original experience section"]
 
 
 def test_truthful_rewrite_passes_the_grounding_check() -> None:

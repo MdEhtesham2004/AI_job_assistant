@@ -36,6 +36,7 @@ class TailoredRead(VersionRef):
     updated_at: datetime
     warnings: list[str]  # checker findings after user edits (empty for generated ones)
     emphasized_skills: list[str]  # skills of the tailored resume that the job mentions
+    restored: list[str]  # invented parts that were removed or replaced by the original text
     keywords: KeywordCoverage | None  # None: the job has no match score yet
 
 
