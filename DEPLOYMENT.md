@@ -60,7 +60,26 @@ Security headers (HSTS, CSP for the API, nosniff, frame-deny), the API rate limi
   small group, staying in Testing mode is the practical choice.
 - Keep `TOKEN_ENCRYPTION_KEY` forever: changing it makes every stored Gmail token unreadable.
 
-## 4. Backups and restore
+## 4. Email the app sends (password resets)
+
+The reset link goes out over SMTP, from an address of the app's own. (Applications still go
+through each user's Gmail; somebody who is locked out cannot use that.) In `.env.prod`:
+
+| Setting | Gmail account | Another provider |
+|---|---|---|
+| `SMTP_HOST` | `smtp.gmail.com` | its SMTP host |
+| `SMTP_USERNAME` | the full Gmail address | its SMTP login |
+| `SMTP_PASSWORD` | an **app password** (needs 2-Step Verification) | its SMTP key |
+| `MAIL_FROM` | leave out | an address on your verified domain |
+
+`FRONTEND_URL` must be the address people open in the browser: the link points there. After a
+change, run the `up -d` command of section 7 so the containers read the new values.
+
+Check: Admin › System shows *Email (password resets)* as configured. Then use *Forgot
+password?* on the sign-in page with your own account. If no email comes, Admin › Analytics
+lists the failed `password_reset_email` task with the reason.
+
+## 5. Backups and restore
 
 The `backup` service writes, once a day, to `BACKUP_DIR` (default `./backups`):
 `db_<time>.dump` (PostgreSQL custom format) and `files_<time>.tar.gz` (the storage volume),
@@ -80,7 +99,7 @@ Real restore (disaster recovery): stop `api worker beat`, run `restore.sh <dump>
 the files archive into the `storage_data` volume, start the services again. Test a restore at
 least once a month.
 
-## 5. Monitoring
+## 6. Monitoring
 
 - **Sentry** (optional): set `SENTRY_DSN` (free plan at sentry.io) — API and worker errors are
   sent with tokens, cookies and request bodies removed. Check it with Admin › Analytics ›
@@ -89,7 +108,7 @@ least once a month.
   Analytics (usage, AI cost, recent failed tasks), Admin › Audit log.
 - Logs: `docker compose -f docker-compose.prod.yml logs -f api worker beat` (JSON lines).
 
-## 6. Upgrades
+## 7. Upgrades
 
 ```bash
 git pull
@@ -97,7 +116,7 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 `migrate` runs the new database migrations before the API starts. Take a backup first.
 
-## 7. Cut-over from the old n8n / Discord system
+## 8. Cut-over from the old n8n / Discord system
 
 - [ ] Each user downloads the old Google Sheets as CSV (*File › Download › CSV*): the job list
       and *LinkedIn Leads*, and imports them in **Jobs › Import** (contacts arrive *pending*,

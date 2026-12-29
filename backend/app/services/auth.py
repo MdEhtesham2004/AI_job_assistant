@@ -16,7 +16,6 @@ from app.core.errors import (
 from app.core.security import (
     InvalidTokenError,
     create_access_token,
-    create_password_reset_token,
     decode_password_reset_token,
     generate_refresh_token,
     hash_password,
@@ -25,16 +24,19 @@ from app.core.security import (
 )
 from app.models.accounts import AuthRefreshToken, User
 from app.models.enums import ActorType, ApprovalStatus
-from app.models.system import AuditLog
+from app.models.system import AuditLog, Task
 from app.repositories.audit_logs import AuditLogRepository
 from app.repositories.refresh_tokens import RefreshTokenRepository
 from app.repositories.users import UserRepository
+from app.services.tasks import TaskDispatcher
 
 logger = structlog.get_logger("app.auth")
 
 # Two tabs (or React StrictMode) may refresh with the same cookie at the same moment.
 # Reuse within this window is treated as a race, not as theft.
 REFRESH_REUSE_GRACE = timedelta(seconds=10)
+
+RESET_REQUESTED = "auth.password_reset_requested"
 
 
 @dataclass(frozen=True)
@@ -199,23 +201,28 @@ class AuthService:
         await self.session.commit()
         return session
 
-    async def request_password_reset(self, email: str, client: ClientInfo) -> str | None:
-        """Create a reset token. Returns it so a mail sender (Phase 12) can deliver it.
-
-        The API always answers the same way, whether or not the email exists.
-        """
+    async def request_password_reset(
+        self, email: str, client: ClientInfo, dispatcher: TaskDispatcher
+    ) -> None:
+        """Queue the reset email. Silent when there is nothing to send (unknown address,
+        deactivated account, too many requests): the API answers the same way every time."""
         user = await self.users.get_by_email(email)
         if user is None or not user.is_active:
-            return None
-        token = create_password_reset_token(
-            user.id,
-            user.hashed_password,
-            self.settings.secret_key,
-            self.settings.password_reset_minutes,
+            return
+        await self.users.lock(user)  # parallel requests must not slip past the limit
+        recent = await self.audit.count_since(
+            user.id, RESET_REQUESTED, datetime.now(UTC) - timedelta(hours=1)
         )
-        self._audit("auth.password_reset_requested", user, client)
+        if recent >= self.settings.password_reset_max_per_hour:
+            logger.warning("auth.password_reset_limit", user_id=str(user.id))
+            return  # nothing to commit; closing the session releases the row
+
+        self._audit(RESET_REQUESTED, user, client)
+        # No owner: the task and its errors belong to the admin pages, not to the user's list.
+        task = Task(type="password_reset_email", entity_type="user", entity_id=user.id)
+        self.session.add(task)
         await self.session.commit()
-        return token
+        dispatcher.send(task.id, task.type)  # after commit, so the worker finds the row
 
     async def reset_password(self, token: str, new_password: str, client: ClientInfo) -> None:
         invalid = ValidationAppError(
@@ -227,8 +234,11 @@ class AuthService:
             raise invalid from exc
 
         user = await self.users.get(claims.user_id)
+        if user is None:
+            raise invalid
+        await self.users.lock(user)  # the same link opened twice at once works only once
         # The token embeds a fingerprint of the old password hash → usable only once.
-        if user is None or not claims.matches(user.hashed_password, self.settings.secret_key):
+        if not user.is_active or not claims.matches(user.hashed_password, self.settings.secret_key):
             raise invalid
         _check_password_policy(new_password, user.email)
 
@@ -243,7 +253,10 @@ class AuthService:
         self, user: User, client: ClientInfo, *, family_id: uuid.UUID
     ) -> Session:
         access_token, expires_in = create_access_token(
-            user.id, self.settings.secret_key, self.settings.access_token_minutes
+            user.id,
+            user.hashed_password,
+            self.settings.secret_key,
+            self.settings.access_token_minutes,
         )
         refresh_token = generate_refresh_token()
         expires_at = datetime.now(UTC) + timedelta(days=self.settings.refresh_token_days)

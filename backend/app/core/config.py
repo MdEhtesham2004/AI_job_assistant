@@ -134,6 +134,22 @@ class Settings(BaseSettings):
     send_window_start_hour: int = 9
     send_jitter_seconds: int = 30
 
+    # --- Platform mail over SMTP (password resets) ---
+    # Any provider: a Gmail account with an app password, Brevo, Resend, Amazon SES …
+    # Application emails do not use this: they go through each user's own Gmail.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    # "starttls" is the usual choice for port 587, "ssl" for port 465. Never unencrypted.
+    smtp_security: Literal["starttls", "ssl"] = "starttls"
+    smtp_username: str = ""
+    smtp_password: str = Field(default="", repr=False)
+    smtp_timeout_seconds: float = 20.0
+    # Sender address; empty → SMTP_USERNAME (right for Gmail).
+    mail_from: str = ""
+    mail_from_name: str = "FindMyJobs"
+    # Reset emails one account can receive per hour, whoever asks and from wherever.
+    password_reset_max_per_hour: int = Field(default=3, ge=1)
+
     # --- AI mock interview (Phase 15): OpenAI Realtime, speech-to-speech over WebRTC ---
     # A real OpenAI key (platform.openai.com). Not OPENAI_API_KEY: that name is read as the
     # OpenRouter key above.
@@ -209,6 +225,14 @@ class Settings(BaseSettings):
         return bool(
             self.google_client_id and self.google_client_secret and self.token_encryption_key
         )
+
+    @property
+    def mail_sender(self) -> str:
+        return self.mail_from or self.smtp_username
+
+    @property
+    def mail_configured(self) -> bool:
+        return bool(self.smtp_host and self.mail_sender)
 
     @property
     def apify_configured(self) -> bool:

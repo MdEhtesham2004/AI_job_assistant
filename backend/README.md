@@ -264,13 +264,16 @@ Celery Beat runs `tasks.poll_replies` every 5 minutes. Automation has **no sched
 | `POST /api/v1/auth/refresh` | new access token from the refresh cookie (cookie is rotated) |
 | `POST /api/v1/auth/logout` | revoke the session, clear the cookie |
 | `POST /api/v1/auth/change-password` | requires current password; signs out other devices |
-| `POST /api/v1/auth/forgot-password` / `reset-password` | reset-token flow (email delivery arrives in Phase 12; in development the token is written to the server log) |
+| `POST /api/v1/auth/forgot-password` | email a reset link (same answer whether or not the account exists; `503 MAIL_NOT_CONFIGURED` without SMTP) |
+| `POST /api/v1/auth/reset-password` | set a new password with the token from the link; signs out every device |
 | `GET /api/v1/users/me` | the signed-in user (also for pending accounts) |
 
 - Access token: JWT (HS256, `SECRET_KEY`), 15 minutes, sent as `Authorization: Bearer …`, kept in browser memory only.
 - Refresh token: random, 14 days, **httpOnly + SameSite=Strict** cookie on `/api/v1/auth`, stored only as SHA-256. Every refresh rotates it; reusing an old token signs out that whole session (theft detection). Reuse within 10 s answers `REFRESH_RACE` (parallel tabs) and the client retries.
 - Pending accounts can sign in and call `/users/me`; feature routes (`ApprovedUser` dependency) answer `403 ACCOUNT_PENDING`. Rejected/deactivated accounts cannot sign in (`ACCOUNT_REJECTED`, `ACCOUNT_DEACTIVATED`).
 - Auth endpoints are rate limited per IP (in-process; Redis later).
+- A changed or reset password ends every session at once: refresh tokens are revoked, and access tokens carry a fingerprint of the password hash, so older ones are refused.
+- **Forgotten password:** `forgot-password` queues the task `password_reset_email`; the worker makes the link (`FRONTEND_URL/reset-password#token=…`) and sends it over SMTP (`SMTP_*`, `MAIL_FROM`). The token is a signed JWT bound to the current password hash: valid `PASSWORD_RESET_MINUTES` (30), single use, never stored. One account gets at most `PASSWORD_RESET_MAX_PER_HOUR` (3) emails, counted in `audit_logs`. In development without SMTP the email is written to the worker's log.
 
 ## Users & admin (Phase 5)
 

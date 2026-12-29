@@ -66,14 +66,15 @@ async def get_current_user(
     if credentials is None:
         raise AuthenticationError()
     try:
-        user_id = decode_access_token(credentials.credentials, settings.secret_key)
+        claims = decode_access_token(credentials.credentials, settings.secret_key)
     except InvalidTokenError as exc:
         if exc.expired:
             raise AuthenticationError("Your session has expired.", code="TOKEN_EXPIRED") from exc
         raise AuthenticationError("Invalid access token.", code="INVALID_TOKEN") from exc
 
-    user = await UserRepository(db).get(user_id)
-    if user is None:
+    user = await UserRepository(db).get(claims.user_id)
+    # A changed or reset password ends the sessions made with the old one, on every device.
+    if user is None or not claims.matches(user.hashed_password, settings.secret_key):
         raise AuthenticationError("Invalid access token.", code="INVALID_TOKEN")
     ensure_can_sign_in(user)  # deactivated/rejected accounts lose access immediately
     return user

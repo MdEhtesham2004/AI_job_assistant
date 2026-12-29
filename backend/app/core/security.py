@@ -41,7 +41,27 @@ class InvalidTokenError(Exception):
         super().__init__("expired" if expired else "invalid")
 
 
-def create_access_token(user_id: uuid.UUID, secret_key: str, minutes: int) -> tuple[str, int]:
+def _password_fingerprint(hashed_password: str, secret_key: str) -> str:
+    digest = hmac.new(secret_key.encode(), hashed_password.encode(), hashlib.sha256)
+    return digest.hexdigest()[:16]
+
+
+@dataclass(frozen=True)
+class PasswordBoundClaims:
+    """Access and reset tokens carry a fingerprint of the password hash they were made with:
+    a new password makes every older token worthless at once."""
+
+    user_id: uuid.UUID
+    password_fingerprint: str
+
+    def matches(self, hashed_password: str, secret_key: str) -> bool:
+        expected = _password_fingerprint(hashed_password, secret_key)
+        return hmac.compare_digest(self.password_fingerprint, expected)
+
+
+def create_access_token(
+    user_id: uuid.UUID, hashed_password: str, secret_key: str, minutes: int
+) -> tuple[str, int]:
     now = datetime.now(UTC)
     expires_in = minutes * 60
     payload = {
@@ -50,12 +70,14 @@ def create_access_token(user_id: uuid.UUID, secret_key: str, minutes: int) -> tu
         "iat": now,
         "exp": now + timedelta(seconds=expires_in),
         "jti": secrets.token_hex(8),
+        "pwd": _password_fingerprint(hashed_password, secret_key),
     }
     return jwt.encode(payload, secret_key, algorithm=JWT_ALGORITHM), expires_in
 
 
-def decode_access_token(token: str, secret_key: str) -> uuid.UUID:
-    return _decode(token, secret_key, ACCESS_TOKEN_TYPE)[0]
+def decode_access_token(token: str, secret_key: str) -> PasswordBoundClaims:
+    user_id, payload = _decode(token, secret_key, ACCESS_TOKEN_TYPE)
+    return PasswordBoundClaims(user_id, password_fingerprint=str(payload.get("pwd", "")))
 
 
 # --- Refresh tokens (opaque random strings; only their SHA-256 is stored) ---
@@ -72,11 +94,6 @@ def hash_token(token: str) -> str:
 # --- Password-reset tokens (JWT bound to the current password hash → single use) ---
 
 
-def _password_fingerprint(hashed_password: str, secret_key: str) -> str:
-    digest = hmac.new(secret_key.encode(), hashed_password.encode(), hashlib.sha256)
-    return digest.hexdigest()[:16]
-
-
 def create_password_reset_token(
     user_id: uuid.UUID, hashed_password: str, secret_key: str, minutes: int
 ) -> str:
@@ -91,19 +108,9 @@ def create_password_reset_token(
     return jwt.encode(payload, secret_key, algorithm=JWT_ALGORITHM)
 
 
-@dataclass(frozen=True)
-class ResetTokenClaims:
-    user_id: uuid.UUID
-    password_fingerprint: str
-
-    def matches(self, hashed_password: str, secret_key: str) -> bool:
-        expected = _password_fingerprint(hashed_password, secret_key)
-        return hmac.compare_digest(self.password_fingerprint, expected)
-
-
-def decode_password_reset_token(token: str, secret_key: str) -> ResetTokenClaims:
+def decode_password_reset_token(token: str, secret_key: str) -> PasswordBoundClaims:
     user_id, payload = _decode(token, secret_key, RESET_TOKEN_TYPE)
-    return ResetTokenClaims(user_id=user_id, password_fingerprint=str(payload.get("pwd", "")))
+    return PasswordBoundClaims(user_id, password_fingerprint=str(payload.get("pwd", "")))
 
 
 # --- Signed file links (short-lived; issued only to the owner of the file) ---
