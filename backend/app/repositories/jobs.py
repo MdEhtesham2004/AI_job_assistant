@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, Select, case, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 
-from app.domain.jobs import asked_years
+from app.domain.jobs import INDIA_CITIES, asked_years, india_city, title_keywords
 from app.models.analysis import JobAnalysis
 from app.models.enums import (
     ContactSource,
@@ -49,18 +49,23 @@ class JobRepository(BaseRepository[Job]):
         employment_types: Sequence[str] = (),
         seen_since: datetime,
         limit: int,
+        source: JobSource = JobSource.JSEARCH,
     ) -> Sequence[Job]:
-        """Phase 25: active public JSearch jobs that match a search, best match first.
-        `seen_since`: JSearch returned the job this recently, so it is likely still open."""
-        query = func.plainto_tsquery("english", keywords)
+        """Phase 25: active public jobs of one source that match a search, best match first.
+        `seen_since`: the source returned the job this recently, so it is likely still open.
+        Company boards hold every kind of job with long texts, so there the title must match."""
+        by_title = source is JobSource.COMPANY_BOARD
+        query = func.plainto_tsquery("english", title_keywords(keywords) if by_title else keywords)
         stmt = select(Job).where(
-            Job.source == JobSource.JSEARCH,
+            Job.source == source,
             Job.visibility == JobVisibility.PUBLIC,
             Job.status == JobStatus.ACTIVE,
             Job.search_tsv.bool_op("@@")(query),
             func.coalesce(Job.posted_at, Job.first_seen_at) >= posted_since,
             Job.last_seen_at >= seen_since,
         )
+        if by_title:
+            stmt = stmt.where(func.to_tsvector("english", Job.title).bool_op("@@")(query))
         if country:
             stmt = stmt.where(func.lower(Job.country) == country.lower())
         if remote_only:
@@ -71,11 +76,14 @@ class JobRepository(BaseRepository[Job]):
                 or_(*(Job.employment_type.ilike(TYPE_LIKE[t]) for t in employment_types))
             )
         if location:
-            pattern = f"%{_escape_like(location)}%"
+            names = {location}
+            if city := india_city(location):  # "Bangalore" also finds "Bengaluru, Karnataka"
+                names |= {city, *INDIA_CITIES[city]}
+            patterns = [f"%{_escape_like(name)}%" for name in names]
             stmt = stmt.where(
                 or_(
-                    Job.location.ilike(pattern, escape="\\"),
-                    Job.city.ilike(pattern, escape="\\"),
+                    *(Job.location.ilike(p, escape="\\") for p in patterns),
+                    *(Job.city.ilike(p, escape="\\") for p in patterns),
                 )
             )
         rows = await self.session.scalars(

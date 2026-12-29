@@ -7,7 +7,12 @@ from typing import Any
 from app.core.errors import AppError, ExternalServiceError
 from app.domain.jobs import Experience, JobQuery, asked_years, classify_description
 from app.integrations.job_page import PageFetchError, fetch_job_description
-from app.models.enums import DescriptionQuality, NotificationSeverity, SearchRunStatus
+from app.models.enums import (
+    DescriptionQuality,
+    JobSource,
+    NotificationSeverity,
+    SearchRunStatus,
+)
 from app.models.jobs import JobSearchRun, SavedSearch
 from app.repositories.jobs import JobRepository, JobSearchRunRepository, UserJobRepository
 from app.services.job_catalog import StoreResult, link_catalog_results, store_results
@@ -66,6 +71,38 @@ async def _from_catalog(
     return stored
 
 
+BOARD_RESULTS = 10  # company board jobs added to one search
+
+
+async def _add_board_jobs(
+    ctx: TaskContext, owner: uuid.UUID, run: JobSearchRun, stored: StoreResult
+) -> StoreResult:
+    """Phase 27: matching jobs from company boards, after the normal results. Extra only: they
+    never count as "enough" for the catalog, so they cannot replace a JSearch request."""
+    q = run.query
+    now = datetime.now(UTC)
+    posted = q.get("date_posted") or "week"
+    # "Any time" really means any: a board job is open however old it is.
+    days = 36_500 if posted == "all" else POSTED_DAYS.get(posted, 7)
+    jobs = await JobRepository(ctx.session).catalog_matches(
+        source=JobSource.COMPANY_BOARD,
+        keywords=q["keywords"],
+        location=q.get("location"),
+        country=q.get("country") or "in",
+        remote_only=bool(q.get("remote_only")),
+        employment_types=tuple(q.get("employment_types") or ()),
+        posted_since=now - timedelta(days=days),
+        seen_since=now - timedelta(hours=ctx.services.settings.job_catalog_seen_hours),
+        limit=BOARD_RESULTS,
+    )
+    extra = await link_catalog_results(ctx.session, owner, run.id, jobs)
+    return StoreResult(
+        stored.results + extra.results,
+        stored.new_for_user + extra.new_for_user,
+        stored.new_in_catalog,
+    )
+
+
 CATALOG_KEYS = ("keywords", "location", "country", "remote_only", "date_posted")
 
 
@@ -104,10 +141,13 @@ async def job_search(ctx: TaskContext) -> dict[str, Any]:
     # Shared cache + per-user quota + usage log (Phase 14 cost control).
     meter = Meter(ctx.session, settings, ctx.services.redis, owner)
     source = MeteredJobSource(meter, ctx.services.jobs)
-    # A new search tries the catalog first; "Load more" always asks JSearch.
-    if page == 1 and not run.query.get("pages_loaded"):
+    # A new search tries the catalog first; "Load more" (its payload names a page, which is 1
+    # after a catalog answer) always asks JSearch.
+    new_search = "page" not in ctx.task.payload
+    if new_search:
         catalog = await _from_catalog(ctx, owner, run, meter, num_pages)
         if catalog is not None:
+            catalog = await _add_board_jobs(ctx, owner, run, catalog)
             run.query = {**run.query, "from_catalog": True}  # Load more then fetches page 1
             return await _finish(ctx, owner, run, catalog, page=page, num_pages=num_pages)
     try:
@@ -127,6 +167,8 @@ async def job_search(ctx: TaskContext) -> dict[str, Any]:
     stored = await store_results(
         ctx.session, owner, run.id, items, dedupe_days=settings.job_dedupe_days
     )
+    if new_search:
+        stored = await _add_board_jobs(ctx, owner, run, stored)
     run.query = {  # new dict so the JSONB change is saved
         **run.query,
         "pages_loaded": page + num_pages - 1,

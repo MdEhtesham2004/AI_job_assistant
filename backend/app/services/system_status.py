@@ -1,6 +1,7 @@
 """Admin › System: health of every dependency the platform uses."""
 
 import asyncio
+import json
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from time import perf_counter
@@ -16,12 +17,14 @@ from app.integrations.storage import Storage
 from app.repositories.tasks import task_counts
 from app.schemas.tasks import ServiceCheck, SystemStatus
 from app.services.health import HealthService
+from app.services.job_boards import LAST_RUN_KEY
 
 logger = structlog.get_logger("app.system")
 CHECK_TIMEOUT = 4.0
 # Written by the Beat task every 5 minutes (workers/tasks.py).
 SCHEDULER_TICK_KEY = "scheduler:last_tick"
 SCHEDULER_STALE_AFTER = timedelta(minutes=11)
+BOARDS_STALE_AFTER = timedelta(hours=26)  # read once a night
 
 
 async def _timed(check: Callable[[], Awaitable[dict[str, Any] | None]]) -> ServiceCheck:
@@ -91,6 +94,15 @@ class SystemStatusService:
                 raise RuntimeError("Celery Beat stopped")
             return {"last_tick": last_tick.isoformat()}
 
+        async def boards_check() -> dict[str, Any]:
+            last = await self.redis.get(LAST_RUN_KEY)
+            if not last:
+                return {}  # new installation: the first night has not come yet
+            run: dict[str, Any] = json.loads(last)
+            if datetime.now(UTC) - datetime.fromisoformat(run["finished_at"]) > BOARDS_STALE_AFTER:
+                raise RuntimeError("The nightly run is late")
+            return run
+
         services: dict[str, ServiceCheck] = {
             "api": ServiceCheck(status="ok", details={"version": self.settings.app_version}),
             "database": ServiceCheck(status=database.status, details=database.details),
@@ -128,6 +140,11 @@ class SystemStatusService:
                 )
                 if self.settings.jsearch_configured
                 else ServiceCheck(status="not_configured")
+            ),
+            "job_boards": (
+                await _timed(boards_check)
+                if self.settings.celery_enabled
+                else ServiceCheck(status="disabled")
             ),
         }
         degraded = any(check.status == "error" for check in services.values())
