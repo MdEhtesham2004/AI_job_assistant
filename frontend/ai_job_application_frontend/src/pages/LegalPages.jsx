@@ -157,6 +157,10 @@ export function PrivacyPage() {
             finding jobs and contacts. They receive your search terms, not your personal data.
           </li>
           <li>
+            <b>Public company job boards</b> (Greenhouse, Lever): we read open jobs from them once a
+            day. They receive nothing about you.
+          </li>
+          <li>
             <b>Oracle Cloud</b> (servers and database) and <b>Vercel</b> (website hosting): they
             host the app.
           </li>

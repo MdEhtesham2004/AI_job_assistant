@@ -31,6 +31,7 @@ import { formatDateTime, formatRelative } from '@/lib/format'
 
 const JOB_SOURCE_LABELS = {
   jsearch: 'Job search',
+  company_board: 'Company site',
   linkedin_post: 'LinkedIn post',
   manual: 'Added by you',
   legacy_sheet: 'Old system import',
