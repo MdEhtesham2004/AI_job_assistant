@@ -196,13 +196,15 @@ async def _finish(
         # Scheduled runs only notify when there is something new.
         ctx.notify_on_success = False
         saved = await ctx.session.get(SavedSearch, run.saved_search_id)
-        if stored.new_for_user and saved is not None:
-            plural = "s" if stored.new_for_user != 1 else ""
+        shown = await JobSearchRunRepository(ctx.session, owner_id=owner).results(run.id)
+        new = sum(is_new for _, _, is_new in shown)  # without companies the user hid
+        if new and saved is not None:
+            plural = "s" if new != 1 else ""
             notify(
                 ctx.session,
                 owner,
                 type="saved_search_new_jobs",
-                title=f"{stored.new_for_user} new job{plural} for “{saved.name}”",
+                title=f"{new} new job{plural} for “{saved.name}”",
                 link=f"/jobs/searches/{run.id}",
                 severity=NotificationSeverity.SUCCESS,
             )

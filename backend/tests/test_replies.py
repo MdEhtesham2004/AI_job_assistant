@@ -570,6 +570,11 @@ def test_automate_saved_jobs_uses_jobs_with_an_approved_contact(
         headers=user,
     )
     ready = client.get(f"{API}/automation", headers=user).json()
+    settings_url = f"{API}/users/me/settings"
+    client.patch(settings_url, json={"hidden_companies": ["company 1"]}, headers=user)
+    hidden = client.post(f"{API}/automation/run", headers=user)
+    assert hidden.json()["error"]["code"] == "NOTHING_TO_AUTOMATE"
+    client.patch(settings_url, json={"hidden_companies": []}, headers=user)
     respx.post(AI_URL).side_effect = [
         chat_response(MATCH),
         chat_response({"subject": "Application", "paragraphs": EMAIL_PARAGRAPHS}),

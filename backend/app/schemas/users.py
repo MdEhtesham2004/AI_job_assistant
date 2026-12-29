@@ -121,6 +121,7 @@ class SettingsRead(BaseModel):
     digest_hour: int
     digest_min_score: int
     digest_email: bool
+    hidden_companies: list[str]
     # Phase 19: set by an admin (read-only here; not in SettingsUpdate).
     linkedin_schedule_allowed: bool = False
 
@@ -155,6 +156,18 @@ class SettingsUpdate(BaseModel):
     digest_hour: Annotated[int, Field(ge=0, le=23)] | None = None
     digest_min_score: Percent | None = None
     digest_email: bool | None = None
+    hidden_companies: (
+        Annotated[list[Annotated[str, Field(min_length=1, max_length=300)]], Field(max_length=500)]
+        | None
+    ) = None
+
+    @field_validator("hidden_companies")
+    @classmethod
+    def _clean_companies(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        unique = {name.strip().lower(): name.strip() for name in value if name.strip()}
+        return list(unique.values())
 
     @field_validator("automation_keywords")
     @classmethod

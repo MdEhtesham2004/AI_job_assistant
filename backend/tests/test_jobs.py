@@ -682,6 +682,54 @@ def test_recruiter_email_searches_only_for_users_the_admin_allows(
     assert client.post(f"{SAVED}/{saved['id']}/run", headers=user).status_code == 403
 
 
+def test_a_hidden_company_disappears_everywhere_and_comes_back(
+    app: FastAPI, client: TestClient, migrated_database: str, settings: Settings, tmp_path: Path
+) -> None:
+    from tests.test_analysis import _resume  # imports this module
+
+    user_id, user = make_user(client, migrated_database, "a@example.com")
+    _, other = make_user(client, migrated_database, "b@example.com")
+    _resume(migrated_database, user_id)
+    jobs = [make_job(1, company="Acme "), make_job(2, company="Acme India"), make_job(3)]
+    source = FakeJobSource(jobs)
+    run = _search_and_run(app, client, settings, tmp_path, user, source)
+    _search_and_run(app, client, settings, tmp_path, other, source)
+
+    def hide(*names: str) -> list[str]:
+        response = client.patch(
+            "/api/v1/users/me/settings", json={"hidden_companies": names}, headers=user
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["hidden_companies"]
+
+    def seen(headers: dict[str, str]) -> tuple[int, ...]:
+        summary = client.get(f"{API}/analysis-summary", headers=headers).json()
+        return (
+            client.get(API, headers=headers).json()["total"],
+            client.get(f"{API}/counts", headers=headers).json()["new"],
+            summary.get("to_score", -1),
+        )
+
+    assert seen(user) == (3, 3, 3)
+    assert hide(" ACME ", "acme", "  ") == ["acme"]
+    assert seen(user) == (2, 2, 2)  # the whole name counts: "Acme India" stays
+    assert seen(other)[:2] == (3, 3)  # only for this user
+    shown = client.get(f"{API}/searches/{run['id']}", headers=user).json()["jobs"]
+    assert sorted(job["company"].strip() for job in shown) == ["Acme India", "Company 3"]
+    assert "Acme ," not in client.get(f"{API}/export.csv", headers=user).text
+
+    # A scheduled search that only finds the hidden company says nothing.
+    saved = client.post(SAVED, json={"name": "s", "keywords": "React"}, headers=user).json()["id"]
+    started = client.post(f"{SAVED}/{saved}/run", headers=user).json()
+    new_job = FakeJobSource([make_job(9, company="ACME")])
+    assert _work(app, settings, started["task_id"], tmp_path, new_job) is Outcome.SUCCEEDED
+    notes = client.get("/api/v1/notifications", headers=user).json()["items"]
+    assert not [n for n in notes if "new job" in n["title"]]
+
+    assert hide() == []
+    assert seen(user) == (4, 4, 4)
+
+
 # ---------- admin change requests: labels, load more, pages, CSV ----------
 
 
