@@ -1,6 +1,8 @@
 """Phase 10: tailored resumes and cover letters (generation, checks, edits, privacy)."""
 
 import copy
+import json
+import re
 from pathlib import Path
 
 import respx
@@ -184,6 +186,39 @@ def test_missing_skills_from_the_analysis_are_never_added(
     ]
     assert "GraphQL" not in skills
     assert "GraphQL" in route.calls.last.request.content.decode()  # told not to claim it
+
+
+@respx.mock
+def test_tailored_resume_shows_the_job_keywords_it_covers(
+    app: FastAPI, client: TestClient, migrated_database: str, settings: Settings, tmp_path: Path
+) -> None:
+    match = {**MATCH, "matched_skills": ["TypeScript", "Redux"], "missing_skills": ["GraphQL"]}
+    respx.post(AI_URL).side_effect = [chat_response(TAILORED), chat_response(match)]
+    _, user, job_id = _setup(app, client, migrated_database, settings, tmp_path)
+
+    def run(path: str) -> dict:
+        task_id = client.post(f"{JOBS}/{job_id}/{path}", headers=user).json()["task_id"]
+        assert _run(app, settings, tmp_path, task_id) is Outcome.SUCCEEDED
+        return client.get(f"{JOBS}/{job_id}/documents", headers=user).json()["tailored"]
+
+    assert run("tailored-resume")["keywords"] is None  # not scored yet
+    tailored = run("analyze")
+    assert tailored["keywords"] == {
+        "total": 3,
+        "before": 2,
+        "after": 2,
+        "dropped": [],
+        "missing": ["GraphQL"],
+    }
+
+    # The user adds a skill the job asks for and removes another one everywhere.
+    parsed = json.loads(re.sub("redux", "state", json.dumps(tailored["parsed"]), flags=re.I))
+    parsed["skills"].append("GraphQL")
+    edited = client.put(
+        f"/api/v1/resumes/versions/{tailored['id']}/content", json=parsed, headers=user
+    ).json()["tailored"]["keywords"]
+    assert (edited["before"], edited["after"]) == (2, 2)
+    assert (edited["dropped"], edited["missing"]) == (["Redux"], [])
 
 
 @respx.mock

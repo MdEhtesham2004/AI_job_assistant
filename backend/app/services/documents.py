@@ -33,6 +33,7 @@ from app.repositories.documents import CoverLetterRepository
 from app.repositories.jobs import JobRepository, UserJobRepository
 from app.repositories.resumes import ResumeRepository, ResumeVersionRepository
 from app.repositories.tasks import TaskRepository
+from app.schemas.documents import KeywordCoverage
 from app.services.ai import AiService
 from app.services.analysis import active_version, can_score, effective_description
 from app.services.cover_letters import body_of, compose, problems
@@ -108,6 +109,24 @@ async def _hints(
 def tailored_problems(candidate: ParsedResume, source: ResumeVersion) -> list[str]:
     original = ParsedResume.model_validate(source.parsed)
     return ungrounded_facts(candidate, original, source.text_content or "")
+
+
+def keyword_coverage(
+    hints: Hints, original: ResumeVersion, tailored: ResumeVersion
+) -> KeywordCoverage | None:
+    """Tailoring never adds a skill the resume lacks, so this mostly shows what it lost."""
+    wanted = list(dict.fromkeys([*hints.emphasize, *hints.do_not_claim]))
+    if not wanted:
+        return None
+    before = grounded(wanted, _source_text(original), len(wanted))
+    after = grounded(wanted, _source_text(tailored), len(wanted))
+    return KeywordCoverage(
+        total=len(wanted),
+        before=len(before),
+        after=len(after),
+        dropped=[s for s in before if s not in after],
+        missing=[s for s in wanted if s not in before and s not in after],
+    )
 
 
 def with_identity(candidate: ParsedResume, original: ParsedResume) -> ParsedResume:
@@ -276,6 +295,7 @@ class JobDocuments:
     tailored: ResumeVersion | None
     tailored_from: ResumeVersion | None
     tailored_warnings: list[str]
+    keywords: KeywordCoverage | None
     cover_letter: CoverLetter | None
     cover_warnings: list[str]
     active_tasks: Sequence[Task]
@@ -382,6 +402,15 @@ class DocumentService:
                 tailored_problems(ParsedResume.model_validate(tailored.parsed), tailored_from)
                 if tailored and tailored.parsed and tailored_from and tailored_from.parsed
                 else []
+            ),
+            keywords=(
+                keyword_coverage(
+                    await _hints(self.session, self.user_id, job, tailored_from),
+                    tailored_from,
+                    tailored,
+                )
+                if tailored and tailored_from
+                else None
             ),
             cover_letter=letter,
             cover_warnings=(
