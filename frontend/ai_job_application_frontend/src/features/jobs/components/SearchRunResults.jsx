@@ -12,8 +12,10 @@ import { RunStatusBadge } from './JobBadges'
 import { JobRow } from './JobRow'
 
 function summary(run) {
-  const known = run.results_count - run.new_jobs_count
-  const parts = [`${run.results_count} jobs`, `${run.new_jobs_count} just added`]
+  // Counted from the list: the run's own totals include companies hidden since.
+  const added = run.jobs.filter((job) => job.is_new).length
+  const known = run.jobs.length - added
+  const parts = [`${run.jobs.length} jobs`, `${added} just added`]
   if (known > 0) parts.push(`${known} already in your list`)
   return parts.join(' · ')
 }

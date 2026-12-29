@@ -41,6 +41,28 @@ describe('JobDetailPage', () => {
     expect(JSON.parse(patch[1].body)).toEqual({ state: 'saved' })
   })
 
+  it('hides the company and shows it again', async () => {
+    let companies = ['Old Employer']
+    const fetchMock = mockApi({
+      'GET /jobs/j1': makeJobDetail(),
+      'GET /users/me/settings': () => jsonResponse({ hidden_companies: companies }),
+      'PATCH /users/me/settings': (_url, init) => {
+        companies = JSON.parse(init.body).hidden_companies
+        return jsonResponse({ hidden_companies: companies })
+      },
+    })
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Hide company' }))
+    const undo = await screen.findByRole('button', { name: 'Show company again' })
+    expect(companies).toEqual(['Old Employer', makeJobDetail().company])
+
+    await userEvent.click(undo)
+    expect(await screen.findByRole('button', { name: 'Hide company' })).toBeInTheDocument()
+    expect(companies).toEqual(['Old Employer'])
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(2)
+  })
+
   it('offers fetch and paste for a job without a description', async () => {
     const pasted = 'Responsibilities: build React Native apps. Requirements: 3 years.'
     let job = makeJobDetail({ description: null, description_quality: 'missing' })

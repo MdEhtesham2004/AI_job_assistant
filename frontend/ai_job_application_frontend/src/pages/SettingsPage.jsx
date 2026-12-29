@@ -10,7 +10,7 @@ import { FormError } from '@/components/common/FormError'
 import { PageHeader } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { useSettings } from '@/features/account/hooks'
+import { useHideCompany, useSettings } from '@/features/account/hooks'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
@@ -177,6 +177,41 @@ function QuotaForm({ saved }) {
   )
 }
 
+/** Companies whose jobs are left out everywhere (hidden from a job). */
+function HiddenCompaniesCard({ companies }) {
+  const hideCompany = useHideCompany()
+  return (
+    <Card className="mt-6 max-w-3xl">
+      <CardHeader>
+        <CardTitle>Hidden companies</CardTitle>
+        <CardDescription>
+          Their jobs are not listed, scored or prepared. To hide one, open a job and choose “Hide
+          company”.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {companies.length === 0 && <p className="text-sm text-muted-foreground">None yet.</p>}
+        <ul className="divide-y">
+          {companies.map((company) => (
+            <li key={company} className="flex items-center justify-between gap-3 py-2 text-sm">
+              <span className="min-w-0 break-words font-medium">{company}</span>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={hideCompany.isPending}
+                onClick={() => hideCompany.mutate({ company, hidden: false })}
+                aria-label={`Show ${company} again`}
+              >
+                Show again
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  )
+}
+
 export default function SettingsPage() {
   const settings = useSettings()
   const { user } = useAuth()
@@ -190,7 +225,12 @@ export default function SettingsPage() {
       </div>
       {settings.isPending && <p className="text-sm text-muted-foreground">Loading…</p>}
       {settings.isError && <FormError message={settings.error.message} />}
-      {settings.data && <SettingsForm settings={settings.data} />}
+      {settings.data && (
+        <>
+          <SettingsForm settings={settings.data} />
+          <HiddenCompaniesCard companies={settings.data.hidden_companies ?? []} />
+        </>
+      )}
     </>
   )
 }
