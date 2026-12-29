@@ -67,6 +67,15 @@ const MIN_SCORES = [
   { value: '85', label: 'Score ≥ 85' },
 ]
 
+// Jobs whose description does not say stay in the list.
+const MAX_YEARS = [
+  { value: '', label: 'Any experience' },
+  ...[1, 2, 3, 5, 8, 10].map((n) => ({
+    value: String(n),
+    label: `Asks ≤ ${n} yr${n > 1 ? 's' : ''}`,
+  })),
+]
+
 const cost = (n) => `≈ $${Math.max(0.01, n * COST_PER_SCORE_USD).toFixed(2)}`
 
 export default function JobsPage() {
@@ -79,6 +88,7 @@ export default function JobsPage() {
     posted_within_days: params.get('posted') ?? '',
     remote_only: params.get('remote') === '1',
     min_score: params.get('min') ?? '',
+    max_years: params.get('years') ?? '',
     sort: params.get('sort') ?? 'posted',
     page: Math.max(1, Number.parseInt(params.get('page') ?? '', 10) || 1),
     page_size: PAGE_SIZE,
@@ -94,6 +104,7 @@ export default function JobsPage() {
     filters.posted_within_days,
     filters.source,
     filters.min_score,
+    filters.max_years,
     filters.remote_only,
   ].filter(Boolean).length
   const [filtersOpen, setFiltersOpen] = useState(activeFilters > 0)
@@ -269,7 +280,7 @@ export default function JobsPage() {
           </button>
         </div>
         {filtersOpen && (
-          <div className="mt-2 grid gap-2 rounded-lg border p-3 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr_auto]">
+          <div className="mt-2 grid gap-2 rounded-lg border p-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[1.5fr_1fr_1fr_1fr_1fr_auto]">
             <Input
               name="location"
               defaultValue={filters.location}
@@ -304,6 +315,18 @@ export default function JobsPage() {
               onChange={(e) => update({ min: e.target.value })}
             >
               {MIN_SCORES.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+            <Select
+              aria-label="Experience asked"
+              title="Jobs that do not say how many years they need stay in the list"
+              value={filters.max_years}
+              onChange={(e) => update({ years: e.target.value })}
+            >
+              {MAX_YEARS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
