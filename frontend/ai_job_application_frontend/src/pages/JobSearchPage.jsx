@@ -76,7 +76,7 @@ export default function JobSearchPage() {
     <>
       <PageHeader
         title="Find jobs"
-        description="Searches JSearch (Google for Jobs, LinkedIn, Naukri, Indeed …). Every result is stored once and added to your jobs."
+        description="Searches JSearch (Google for Jobs, LinkedIn, Naukri, Indeed …) and the job boards of selected companies. Every result is stored once and added to your jobs."
       />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">

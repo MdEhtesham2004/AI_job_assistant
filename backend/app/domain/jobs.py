@@ -134,6 +134,57 @@ def _mentions(text: str, *, needs_context: bool) -> list[tuple[int, int | None]]
     return found
 
 
+# City → other spellings. Boards and people use both ("Bangalore" / "Bengaluru").
+INDIA_CITIES: dict[str, tuple[str, ...]] = {
+    "Bengaluru": ("Bangalore",),
+    "Gurugram": ("Gurgaon",),
+    "Mumbai": ("Bombay",),
+    "Chennai": ("Madras",),
+    "Kolkata": ("Calcutta",),
+    "Kochi": ("Cochin",),
+    "Thiruvananthapuram": ("Trivandrum",),
+    "Vadodara": ("Baroda",),
+    "Visakhapatnam": ("Vizag",),
+    "Mysuru": ("Mysore",),
+    "Mangaluru": ("Mangalore",),
+    "Delhi": (),
+    "Hyderabad": (),
+    "Pune": (),
+    "Noida": (),
+    "Ahmedabad": (),
+    "Jaipur": (),
+    "Chandigarh": (),
+    "Coimbatore": (),
+    "Indore": (),
+    "Lucknow": (),
+    "Surat": (),
+    "Nagpur": (),
+    "Bhubaneswar": (),
+}
+_CITY_OF = {name.lower(): city for city, other in INDIA_CITIES.items() for name in (city, *other)}
+_CITY = re.compile(rf"\b({'|'.join(_CITY_OF)})\b", re.IGNORECASE)
+
+
+def india_city(location: str | None) -> str | None:
+    """The first Indian city named in a location, in one spelling ("Bangalore" → "Bengaluru")."""
+    match = _CITY.search(location or "")
+    return _CITY_OF[match[1].lower()] if match else None
+
+
+_ROLE_WORDS = {"engineer", "engineers", "developer", "developers", "programmer", "dev"}
+
+
+def title_keywords(keywords: str) -> str:
+    """The words of a search a job title must contain. Developer and engineer mean the same
+    in a title, so they are left out ("react developer" → "react") unless nothing else is left."""
+    words = [w for w in keywords.split() if w.lower() not in _ROLE_WORDS]
+    return " ".join(words) or keywords
+
+
+def is_india(location: str | None) -> bool:
+    return bool(re.search(r"\bindia\b", location or "", re.IGNORECASE) or india_city(location))
+
+
 def _norm(value: str | None) -> str:
     return " ".join((value or "").lower().split())
 

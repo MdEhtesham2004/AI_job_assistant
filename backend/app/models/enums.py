@@ -44,6 +44,7 @@ class JobSource(StrEnum):
     JSEARCH = "jsearch"
     MANUAL = "manual"
     LEGACY_SHEET = "legacy_sheet"
+    COMPANY_BOARD = "company_board"  # Phase 27: a company's own public job board
     LINKEDIN_POST = "linkedin_post"  # Phase 12: a hiring post with an email (private job)
 
 

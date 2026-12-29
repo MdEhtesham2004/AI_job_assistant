@@ -530,6 +530,26 @@ def test_new_search_is_answered_from_the_shared_catalog(
     assert (len(source.queries), run["query"]["from_catalog"]) == (5, True)
 
 
+def test_load_more_after_a_catalog_answer_asks_jsearch(
+    app: FastAPI, client: TestClient, migrated_database: str, settings: Settings, tmp_path: Path
+) -> None:
+    catalog = settings.model_copy(update={"job_catalog_min_results": 2})
+    _, first = make_user(client, migrated_database, "a@example.com")
+    _, second = make_user(client, migrated_database, "b@example.com")
+    source = FakeJobSource([make_job(n) for n in range(1, 4)])
+    _search_and_run(app, client, catalog, tmp_path, first, source)
+    run = _search_and_run(app, client, catalog, tmp_path, second, source)
+    assert (len(source.queries), run["pages_loaded"]) == (1, 0)
+
+    more = client.post(f"{API}/searches/{run['id']}/more", headers=second).json()
+    fresh = FakeJobSource([make_job(n) for n in range(11, 21)])
+    assert _work(app, catalog, more["task_id"], tmp_path, fresh) is Outcome.SUCCEEDED
+
+    run = client.get(f"{API}/searches/{run['id']}", headers=second).json()
+    assert [q.page for q in fresh.queries] == [1]
+    assert (run["results_count"], run["pages_loaded"]) == (13, 1)
+
+
 def test_scheduled_search_is_not_answered_with_jobs_the_user_already_has(
     app: FastAPI, client: TestClient, migrated_database: str, settings: Settings, tmp_path: Path
 ) -> None:

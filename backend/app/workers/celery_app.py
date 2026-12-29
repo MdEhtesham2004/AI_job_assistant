@@ -67,6 +67,12 @@ celery_app.conf.update(
             "schedule": 300.0,
             "options": {"queue": "default", "expires": 290},
         },
+        # Phase 27: company job boards at 01:30 IST, before the expiry below.
+        "job-boards": {
+            "task": "tasks.refresh_job_boards",
+            "schedule": crontab(hour=20, minute=0),
+            "options": {"queue": "default", "expires": 3600},
+        },
         # JSearch jobs no search returned for 30 days: mark expired (kept, not deleted).
         # A clock time, not every 24 h: Beat's schedule file is lost on each deploy, which
         # would restart a 24 h countdown every time.
