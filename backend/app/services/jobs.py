@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.errors import ConflictError, NotFoundError, ValidationAppError
-from app.domain.jobs import classify_description
+from app.domain.jobs import asked_years, classify_description
 from app.models.analysis import JobAnalysis
 from app.models.applications import Application
 from app.models.enums import (
@@ -33,7 +33,7 @@ from app.repositories.resumes import ResumeAtsReportRepository, ResumeRepository
 from app.repositories.tasks import TaskRepository
 from app.schemas.jobs import MAX_PAGES_PER_SEARCH, JobSearchRequest, JobUpdate
 from app.services.analysis import active_version
-from app.services.job_export import to_csv
+from app.services.job_export import to_csv, years_text
 from app.services.tasks import TaskDispatcher, TaskService
 from app.services.usage import app_settings
 
@@ -82,6 +82,13 @@ class JobView:
         if self.user_job and self.user_job.description_override:
             return classify_description(self.user_job.description_override)
         return self.job.description_quality
+
+    @property
+    def years(self) -> tuple[int | None, int | None]:
+        """Years of experience asked for (min, max), from the description this user sees."""
+        if self.user_job and self.user_job.description_override:
+            return asked_years(self.job.title, self.user_job.description_override)
+        return self.job.years_min, self.job.years_max
 
 
 class JobService:
@@ -217,6 +224,7 @@ class JobService:
                     "posted_at": v.job.posted_at,
                     "state": v.user_job.state.value if v.user_job else None,
                     "description_quality": v.quality.value,
+                    "years": years_text(*v.years),
                     "apply_url": v.job.apply_url,
                     "found_at": v.user_job.first_found_at if v.user_job else None,
                     "notes": v.user_job.notes if v.user_job else None,
@@ -287,7 +295,9 @@ class JobService:
         if "notes" in fields:
             user_job.notes = (changes.notes or "").strip() or None
         if "description" in fields:
-            user_job.description_override = (changes.description or "").strip() or None
+            pasted = (changes.description or "").strip() or None
+            user_job.description_override = pasted
+            user_job.years_min = asked_years(job.title, pasted)[0] if pasted else None
         await self.session.commit()
         await self.session.refresh(user_job)
         (view,) = await self._scored([JobView(job, user_job)])

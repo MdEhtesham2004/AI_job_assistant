@@ -91,6 +91,49 @@ def classify_description(text: str | None) -> DescriptionQuality:
     return DescriptionQuality.MISSING
 
 
+_YEARS = re.compile(
+    r"(?<![\d.])(\d{1,2})(?:\.\d)?\s*(?:\+|plus\b)?\s*(?:years?|yrs?)?"  # 3 | 3+ | 2.5 | 3 years
+    r"(?:\s*(?:-|–|—|to)\s*(\d{1,2})(?:\.\d)?)?"  # - 5
+    r"\s*\+?\s*\)?\s*(?:years?|yrs?)\b(?:\(s\))?",
+    re.IGNORECASE,
+)
+_EXPERIENCE_WORDS = re.compile(r"experience|\bexp\b|expertise|hands-on|working|background", re.I)
+# "over the past 5 years", "for over 20 years" (the company's story, not a requirement).
+_NOT_ASKED_BEFORE = re.compile(r"\b(past|last|next|first|every|for over|for more than)\s*$", re.I)
+# "18 years of age", "15 years full time education", "5 years ago".
+_NOT_ASKED_AFTER = re.compile(r"\s*(of\s+)?(age\b|old\b|ago\b|(full[\s-]?time\s+)?education)", re.I)
+MAX_ASKED_YEARS = 20  # more than this is a company's age, not a requirement
+
+
+def asked_years(title: str, description: str | None) -> tuple[int | None, int | None]:
+    """Years of experience a job asks for, as (min, max); (None, None) when it does not say.
+
+    The title wins ("Java Developer (3-5 yrs)"). A description often names several numbers
+    ("8+ years, with 3+ in a lead role"): the highest minimum is the overall requirement.
+    """
+    in_title = _mentions(title, needs_context=False)
+    found = in_title or _mentions(description or "", needs_context=True)
+    return max(found, key=lambda years: years[0]) if found else (None, None)
+
+
+def _mentions(text: str, *, needs_context: bool) -> list[tuple[int, int | None]]:
+    found: list[tuple[int, int | None]] = []
+    for match in _YEARS.finditer(text):
+        before = text[max(0, match.start() - 60) : match.start()]
+        after = text[match.end() : match.end() + 80]
+        if _NOT_ASKED_BEFORE.search(before) or _NOT_ASKED_AFTER.match(after):
+            continue
+        # "8+ years in ML" and "3-5 years" speak for themselves; a bare "2 years" does not.
+        clear = match[2] or "+" in match[0] or "plus" in match[0].lower()
+        if needs_context and not clear and not _EXPERIENCE_WORDS.search(f"{before} {after}"):
+            continue
+        low = int(match[1])
+        high = int(match[2]) if match[2] else None
+        if low <= MAX_ASKED_YEARS:
+            found.append((low, high if high and high >= low else None))
+    return found
+
+
 def _norm(value: str | None) -> str:
     return " ".join((value or "").lower().split())
 

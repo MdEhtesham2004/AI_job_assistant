@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.core.errors import AppError, ExternalServiceError
-from app.domain.jobs import Experience, JobQuery, classify_description
+from app.domain.jobs import Experience, JobQuery, asked_years, classify_description
 from app.integrations.job_page import PageFetchError, fetch_job_description
 from app.models.enums import DescriptionQuality, NotificationSeverity, SearchRunStatus
 from app.models.jobs import JobSearchRun, SavedSearch
@@ -195,4 +195,5 @@ async def job_fetch_page(ctx: TaskContext) -> dict[str, Any]:
         )
     job.description = text  # public page text → stored on the shared job for everyone
     job.description_quality = quality
+    job.years_min, job.years_max = asked_years(job.title, text)
     return {"job_id": str(job.id), "quality": quality.value, "characters": len(text)}

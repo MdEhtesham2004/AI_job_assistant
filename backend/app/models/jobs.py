@@ -67,6 +67,9 @@ class Job(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     description_quality: Mapped[DescriptionQuality] = mapped_column(
         text_enum(DescriptionQuality, "description_quality"), nullable=False
     )
+    # Years of experience the description asks for (domain.jobs.asked_years); NULL = not stated.
+    years_min: Mapped[int | None] = mapped_column(SmallInteger)
+    years_max: Mapped[int | None] = mapped_column(SmallInteger)
     apply_url: Mapped[str | None] = mapped_column(Text)
     posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     salary_min: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
@@ -125,6 +128,7 @@ class UserJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         server_default=UserJobState.NEW.value,
     )
     description_override: Mapped[str | None] = mapped_column(Text)
+    years_min: Mapped[int | None] = mapped_column(SmallInteger)  # asked in the pasted text
     notes: Mapped[str | None] = mapped_column(Text)
     first_found_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

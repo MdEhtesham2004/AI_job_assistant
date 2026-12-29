@@ -10,6 +10,7 @@ from sqlalchemy.pool import NullPool
 from app.core.config import Settings
 from app.db.base import Base
 from tests.conftest import alembic_config
+from tests.helpers import db
 
 EXPECTED_TABLES = set(Base.metadata.tables)  # every model table must be created by migrations
 
@@ -47,6 +48,22 @@ def test_downgrade_and_upgrade_round_trip(settings: Settings, migrated_database:
 
     command.upgrade(config, "head")
     assert _tables(migrated_database) == EXPECTED_TABLES
+
+
+def test_existing_jobs_get_their_years_asked(migrated_database: str) -> None:
+    config = alembic_config(migrated_database)
+    command.downgrade(config, "0020")
+    db(
+        migrated_database,
+        "INSERT INTO jobs (source, external_id, title, company, description, description_quality,"
+        " dedupe_hash) VALUES ('jsearch', 'a', 'Dev', 'A', '3-5 years of experience', 'partial',"
+        " 'a'), ('jsearch', 'b', 'Dev', 'B', NULL, 'missing', 'b')",
+    )
+
+    command.upgrade(config, "head")
+
+    rows = db(migrated_database, "SELECT company, years_min, years_max FROM jobs ORDER BY company")
+    assert rows == [("A", 3, 5), ("B", None, None)]
 
 
 async def test_required_extensions_are_installed(engine: AsyncEngine) -> None:

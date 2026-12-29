@@ -10,7 +10,13 @@ import respx
 
 from app.core.config import Settings
 from app.core.errors import ExternalServiceError
-from app.domain.jobs import Experience, JobQuery, classify_description, dedupe_hash
+from app.domain.jobs import (
+    Experience,
+    JobQuery,
+    asked_years,
+    classify_description,
+    dedupe_hash,
+)
 from app.domain.schedule import ScheduleError, is_due, next_run, validate_cron
 from app.integrations import job_page
 from app.integrations.job_page import PageFetchError, extract_description, fetch_job_description
@@ -42,6 +48,31 @@ def test_description_quality() -> None:
     assert classify_description("Build apps. " * 30) is DescriptionQuality.PARTIAL
     assert classify_description("Apply now!") is DescriptionQuality.MISSING
     assert classify_description(None) is DescriptionQuality.MISSING
+
+
+@pytest.mark.parametrize(
+    ("title", "description", "expected"),
+    [
+        ("Dev", "3-5 years of experience with React", (3, 5)),
+        ("Dev", "Experience: 5 to 8 Yrs", (5, 8)),
+        ("Dev", "8 plus years building APIs", (8, None)),
+        ("Dev", "8+ years in software, with 3+ years leading a team", (8, None)),
+        ("Dev", "Minimum 3 year(s) of experience is required", (3, None)),
+        ("Dev", "2.5 years of experience", (2, None)),
+        ("Java Developer (3 - 5 yrs)", "10+ years of experience", (3, 5)),
+        # Not a requirement:
+        ("Dev", "A 15 years full time education is required", (None, None)),
+        ("Dev", "Experience preferred. 18+ years of age or older", (None, None)),
+        ("Dev", "Our experience: 25+ years in business", (None, None)),
+        ("Dev", "We grew over the past 5 years of working together", (None, None)),
+        ("Dev", "The contract runs for 2 years", (None, None)),
+        ("Dev", None, (None, None)),
+    ],
+)
+def test_asked_years(
+    title: str, description: str | None, expected: tuple[int | None, int | None]
+) -> None:
+    assert asked_years(title, description) == expected
 
 
 def test_dedupe_hash_ignores_case_and_spacing() -> None:
