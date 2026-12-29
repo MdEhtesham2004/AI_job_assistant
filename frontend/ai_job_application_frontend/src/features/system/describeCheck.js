@@ -8,6 +8,7 @@ const LABELS = {
   ai: 'AI provider',
   scheduler: 'Scheduler (saved searches)',
   jsearch: 'Job search (JSearch)',
+  job_boards: 'Company job boards',
 }
 
 export const SERVICE_ORDER = Object.keys(LABELS)
@@ -34,6 +35,14 @@ export function describeCheck(key, check) {
       status: 'unreachable',
       statusLabel: 'not running',
       detail: 'Start Celery Beat — saved searches will not run on schedule',
+    }
+  }
+  if (check?.status === 'error' && key === 'job_boards') {
+    return {
+      name,
+      status: 'degraded',
+      statusLabel: 'late',
+      detail: 'Not read in the last 26 hours — check the worker and scheduler',
     }
   }
   if (check?.status !== 'ok') {
@@ -87,6 +96,23 @@ export function describeCheck(key, check) {
         statusLabel: 'configured',
         detail: join(details.endpoint, details.country && `country ${details.country}`),
       }
+    case 'job_boards': {
+      if (!details.finished_at) {
+        return { name, status: 'checking', statusLabel: 'waiting', detail: 'First run is tonight' }
+      }
+      const failed = details.failed ?? []
+      return {
+        name,
+        status: failed.length ? 'degraded' : 'healthy',
+        statusLabel: failed.length ? `${failed.length} failed` : 'up to date',
+        detail: join(
+          `${details.jobs} jobs from ${details.boards - failed.length} companies`,
+          `${details.added} added, ${details.closed} closed`,
+          failed.length > 0 && `failed: ${failed.join(', ')}`,
+          new Date(details.finished_at).toLocaleString(),
+        ),
+      }
+    }
     case 'scheduler':
       return {
         name,

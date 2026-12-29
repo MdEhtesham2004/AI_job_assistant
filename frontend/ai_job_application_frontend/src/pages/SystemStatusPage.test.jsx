@@ -57,6 +57,31 @@ describe('SystemStatusPage', () => {
     expect(screen.getByText('not configured')).toBeInTheDocument()
   })
 
+  it.each([
+    [ok({}), 'waiting', 'First run is tonight'],
+    [
+      ok({
+        finished_at: '2026-10-02T20:00:00Z',
+        boards: 23,
+        failed: ['Okta'],
+        jobs: 800,
+        added: 5,
+        closed: 3,
+      }),
+      '1 failed',
+      /800 jobs from 22 companies · 5 added, 3 closed · failed: Okta/,
+    ],
+    [{ status: 'error', details: {} }, 'late', /Not read in the last 26 hours/],
+  ])('shows how the last company board run went (%#)', async (check, label, detail) => {
+    mockApi({ 'GET /admin/system': systemStatus({ job_boards: check }) })
+
+    renderWithProviders(<SystemStatusPage />, { auth: admin })
+
+    expect(await screen.findByText('Company job boards')).toBeInTheDocument()
+    expect(screen.getByText(label)).toBeInTheDocument()
+    expect(screen.getByText(detail)).toBeInTheDocument()
+  })
+
   it('runs a diagnostic task and shows its progress', async () => {
     const fetchMock = mockApi({
       'GET /admin/system': systemStatus(),

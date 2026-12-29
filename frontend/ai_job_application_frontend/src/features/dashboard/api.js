@@ -29,6 +29,7 @@ export const STAGES = [
 
 export const SOURCE_LABELS = {
   jsearch: 'Job search',
+  company_board: 'Company sites',
   linkedin_post: 'LinkedIn posts',
   manual: 'Pasted / scanned',
   legacy_sheet: 'Old system import',

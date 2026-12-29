@@ -1,6 +1,7 @@
 import { Bookmark, BookmarkCheck, ExternalLink, EyeOff, RotateCcw } from 'lucide-react'
 import { Link } from 'react-router'
 
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { scoreTone } from '@/features/resumes/score'
 import { formatRelative } from '@/lib/format'
@@ -98,6 +99,11 @@ export function JobRow({ job, label, selected, onSelect }) {
           <ApplicationTag status={job.application_status} />
           {/* Only what's worth noticing: the score shows "Analyzed", the tab shows "New". */}
           {!['new', 'analyzed'].includes(job.state) && <JobStateBadge state={job.state} />}
+          {job.source === 'company_board' && (
+            <Badge variant="outline" title="From the company's own job board">
+              Company site
+            </Badge>
+          )}
           <ExpiredBadge expired={job.expired} />
           {job.description_quality !== 'complete' && (
             <QualityBadge quality={job.description_quality} />

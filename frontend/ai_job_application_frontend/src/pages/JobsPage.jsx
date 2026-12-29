@@ -51,6 +51,7 @@ const POSTED = [
 const SOURCES = [
   { value: '', label: 'All sources' },
   { value: 'jsearch', label: 'JSearch' },
+  { value: 'company_board', label: 'Company sites' },
   { value: 'manual', label: 'Added by me' },
   { value: 'legacy_sheet', label: 'Imported' },
 ]
