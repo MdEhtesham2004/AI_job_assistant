@@ -19,6 +19,16 @@ class SourceResume(VersionRef):
     parsed: dict[str, Any] | None
 
 
+class KeywordCoverage(BaseModel):
+    """Skills the job asks for (from the match score), found in the resume text."""
+
+    total: int
+    before: int  # in the original resume
+    after: int  # in the tailored one
+    dropped: list[str]  # the original has them, the tailored one does not
+    missing: list[str]  # in neither
+
+
 class TailoredRead(VersionRef):
     parsed: dict[str, Any]
     download_url: str
@@ -26,6 +36,7 @@ class TailoredRead(VersionRef):
     updated_at: datetime
     warnings: list[str]  # checker findings after user edits (empty for generated ones)
     emphasized_skills: list[str]  # skills of the tailored resume that the job mentions
+    keywords: KeywordCoverage | None  # None: the job has no match score yet
 
 
 class CoverLetterRead(BaseModel):
