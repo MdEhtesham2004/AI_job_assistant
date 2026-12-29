@@ -96,6 +96,17 @@ def test_digest_scores_new_jobs_within_the_cap_and_ranks_the_best(
     assert ai.call_count == 3
     assert len(client.get(f"{API}/digest", headers=headers).json()["digest"]["jobs"]) == 3
 
+    # A hidden company leaves today's list at once and is not picked again.
+    def hide(*names: str) -> list[str]:
+        client.patch(f"{API}/users/me/settings", json={"hidden_companies": names}, headers=headers)
+        shown = client.get(f"{API}/digest", headers=headers).json()["digest"]["jobs"]
+        return sorted(job["company"] for job in shown)
+
+    assert hide("company 2") == ["Company 1", "Company 3"]
+    remade = client.post(f"{API}/digest/run", headers=headers).json()["task_id"]
+    assert _run(app, capped, tmp_path, remade) is Outcome.SUCCEEDED
+    assert hide() == ["Company 1", "Company 3"]
+
     # Above the user's minimum only.
     client.patch(f"{API}/users/me/settings", json={"digest_min_score": 90}, headers=headers)
     third = client.post(f"{API}/digest/run", headers=headers).json()["task_id"]

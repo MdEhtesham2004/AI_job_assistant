@@ -39,7 +39,7 @@ from app.models.resumes import ResumeVersion
 from app.models.system import Task
 from app.prompts import hunt as prompts
 from app.repositories.analyses import JobAnalysisRepository
-from app.repositories.jobs import JobRepository, UserJobRepository
+from app.repositories.jobs import JobRepository, UserJobRepository, company_shown
 from app.repositories.profiles import ProfileRepository, UserSettingsRepository
 from app.repositories.tasks import TaskRepository
 from app.services.ai import AiService
@@ -128,6 +128,7 @@ async def _new_jobs(
             UserJob.user_id == user_id,
             UserJob.created_at >= since,
             UserJob.state.not_in(SKIP_STATES),
+            company_shown(user_id),
         )
         .order_by(UserJob.created_at.desc())
         .limit(200)
@@ -388,6 +389,7 @@ async def skill_gaps(session: AsyncSession, user_id: uuid.UUID) -> SkillGaps:
             JobAnalysis.user_id == user_id,
             JobAnalysis.resume_version_id.in_(versions),
             (UserJob.state.is_(None)) | (UserJob.state.not_in(SKIP_STATES)),
+            company_shown(user_id),
         )
         .order_by(JobAnalysis.updated_at.desc())
         .limit(300)

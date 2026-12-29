@@ -8,6 +8,7 @@ from sqlalchemy import ColumnElement, Select, case, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 
 from app.domain.jobs import INDIA_CITIES, asked_years, india_city, title_keywords
+from app.models.accounts import UserSettings
 from app.models.analysis import JobAnalysis
 from app.models.enums import (
     ContactSource,
@@ -173,6 +174,16 @@ class JobRepository(BaseRepository[Job]):
         return result
 
 
+def company_shown(user_id: uuid.UUID) -> ColumnElement[bool]:
+    """False for jobs of a company this user hid. Needed in every query that lists or picks
+    a user's jobs.
+    shortcut: matches the whole name, so "Acme" does not hide "Acme India"; upgrade if users ask."""
+    hidden = select(func.lower(func.unnest(UserSettings.hidden_companies))).where(
+        UserSettings.user_id == user_id
+    )
+    return func.lower(func.btrim(Job.company)).not_in(hidden)
+
+
 @dataclass(frozen=True)
 class JobFilters:
     state: UserJobState | None = None  # None → open states; skipped → skipped + archived
@@ -227,7 +238,7 @@ class UserJobRepository(OwnedRepository[UserJob]):
                 & (JobAnalysis.user_id == self.owner_id)
                 & (JobAnalysis.resume_version_id == filters.active_version_id),
             )
-            .where(self._owned())
+            .where(self._owned(), company_shown(self.owner_id))
         )
         if filters.min_score is not None:
             query = query.where(JobAnalysis.match_score >= filters.min_score)
@@ -283,7 +294,10 @@ class UserJobRepository(OwnedRepository[UserJob]):
 
     async def state_counts(self) -> dict[str, int]:
         rows = await self.session.execute(
-            select(UserJob.state, func.count()).where(self._owned()).group_by(UserJob.state)
+            select(UserJob.state, func.count())
+            .join(Job, Job.id == UserJob.job_id)
+            .where(self._owned(), company_shown(self.owner_id))
+            .group_by(UserJob.state)
         )
         counts = {state.value: 0 for state in UserJobState}
         for state, count in rows.all():
@@ -334,7 +348,7 @@ class JobSearchRunRepository(OwnedRepository[JobSearchRun]):
             select(Job, UserJob, JobSearchResult.is_new)
             .join(JobSearchResult, JobSearchResult.job_id == Job.id)
             .outerjoin(UserJob, (UserJob.job_id == Job.id) & (UserJob.user_id == self.owner_id))
-            .where(JobSearchResult.search_run_id == run_id)
+            .where(JobSearchResult.search_run_id == run_id, company_shown(self.owner_id))
             .order_by(JobSearchResult.rank)
         )
         return [(job, user_job, is_new) for job, user_job, is_new in rows.all()]

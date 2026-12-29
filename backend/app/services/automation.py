@@ -43,7 +43,7 @@ from app.models.resumes import ResumeVersion
 from app.models.system import AppSettings, Task
 from app.repositories.analyses import JobAnalysisRepository
 from app.repositories.applications import ApplicationRepository
-from app.repositories.jobs import JobRepository, UserJobRepository
+from app.repositories.jobs import JobRepository, UserJobRepository, company_shown
 from app.repositories.outreach import ContactFilters, ContactRepository, DoNotContactRepository
 from app.repositories.profiles import UserSettingsRepository
 from app.repositories.tasks import TaskRepository
@@ -141,6 +141,7 @@ async def job_readiness(
         .join(Contact, (Contact.job_id == Job.id) & (Contact.user_id == user_id))
         .where(
             UserJob.state.not_in(HIDDEN_STATES),
+            company_shown(user_id),
             Job.status != JobStatus.EXPIRED,  # probably closed: don't prepare an application
             Contact.approval == ContactApproval.APPROVED,
             Contact.verification != ContactVerification.INVALID,

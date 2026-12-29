@@ -223,6 +223,10 @@ class UserSettings(TimestampMixin, Base):
     linkedin_schedule_allowed: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
+    # Phase 30: their jobs are never listed, scored or prepared (repositories.jobs.company_shown).
+    hidden_companies: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, default=list, server_default=text("'{}'")
+    )
 
     __table_args__ = (
         CheckConstraint(

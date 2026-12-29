@@ -8,7 +8,7 @@ from app.api.deps import ApprovedUser, DbSession
 from app.core.errors import ConflictError
 from app.models.hunt import Digest, ScreeningAnswers
 from app.models.jobs import Job
-from app.repositories.profiles import ProfileRepository
+from app.repositories.profiles import ProfileRepository, UserSettingsRepository
 from app.repositories.tasks import TaskRepository
 from app.schemas.hunt import (
     AnswerEdit,
@@ -48,11 +48,11 @@ async def _running(db: DbSession, user_id: uuid.UUID, entity: str, eid: uuid.UUI
     return None
 
 
-def _digest(digest: Digest, today: object) -> DigestRead:
+def _digest(digest: Digest, today: object, hidden: set[str]) -> DigestRead:
     return DigestRead(
         digest_date=digest.digest_date,
         created_at=digest.created_at,
-        jobs=digest.jobs,
+        jobs=[j for j in digest.jobs if j["company"].strip().lower() not in hidden],
         new_jobs=digest.new_jobs,
         scored=digest.scored,
         emailed=digest.emailed,
@@ -64,10 +64,12 @@ def _digest(digest: Digest, today: object) -> DigestRead:
 @router.get("/digest", response_model=DigestState, summary="Your latest daily digest")
 async def get_digest(db: DbSession, user: ApprovedUser) -> DigestState:
     digest = await latest_digest(db, user.id)
+    settings = await UserSettingsRepository(db, owner_id=user.id).get_or_create()
+    hidden = {name.lower() for name in settings.hidden_companies}
     profile = await ProfileRepository(db, owner_id=user.id).get(user.id)
     today = today_for(profile.timezone if profile else None)
     return DigestState(
-        digest=_digest(digest, today) if digest else None,
+        digest=_digest(digest, today, hidden) if digest else None,
         running_task_id=await _running(db, user.id, DIGEST_ENTITY, user.id, "daily_digest"),
     )
 
