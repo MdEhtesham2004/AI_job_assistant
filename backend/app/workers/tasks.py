@@ -167,6 +167,25 @@ def expire_old_jobs() -> int:
     return asyncio.run(_expire_old_jobs(get_settings()))
 
 
+async def _refresh_job_boards(settings: Settings) -> dict[str, object]:
+    from app.services.job_boards import refresh_boards
+
+    redis = create_redis(settings)
+    engine = create_engine(settings)
+    try:
+        async with create_session_factory(engine)() as session:
+            return await refresh_boards(session, settings, redis)
+    finally:
+        await engine.dispose()
+        await redis.aclose()
+
+
+@celery_app.task(name="tasks.refresh_job_boards")
+def refresh_job_boards() -> dict[str, object]:
+    """Celery Beat, nightly: open jobs from companies' own public job boards."""
+    return asyncio.run(_refresh_job_boards(get_settings()))
+
+
 @celery_app.task(name="tasks.dispatch_outbox")
 def dispatch_outbox() -> dict[str, int]:
     """Celery Beat, every minute: send approved emails that are due; repair stuck sends."""

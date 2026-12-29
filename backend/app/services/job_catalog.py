@@ -5,7 +5,9 @@ Dedupe, in order:
 2. same company + title + city as an active job seen within `job_dedupe_days` → stored
    as `duplicate` pointing at that job, and the user is linked to the original.
 
-JSearch jobs no search has returned for `EXPIRE_AFTER` are marked `expired` (kept, so
+Company board jobs (Phase 27) expire as soon as their board no longer lists them.
+
+Jobs no search has returned for `EXPIRE_AFTER` are marked `expired` (kept, so
 applications and notes stay); a job returned again is active again.
 """
 
@@ -14,7 +16,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.jobs import NormalizedJob, asked_years, classify_description
@@ -140,12 +142,34 @@ async def link_catalog_results(
     return StoreResult(added, new_for_user, 0)
 
 
+async def store_board(
+    session: AsyncSession, prefix: str, items: Sequence[NormalizedJob], *, dedupe_days: int
+) -> tuple[int, int]:
+    """Phase 27: one company board that was read successfully → (jobs added, jobs closed).
+    `prefix`: how the external ids of this board start."""
+    on_board = (Job.source == JobSource.COMPANY_BOARD) & Job.external_id.startswith(
+        prefix, autoescape=True
+    )
+    known = set((await session.scalars(select(Job.external_id).where(on_board))).all())
+    for item in items:
+        await upsert_job(session, item, dedupe_days)
+    listed = {item.external_id for item in items}
+    closed = await session.execute(
+        update(Job)
+        .where(on_board, Job.status == JobStatus.ACTIVE, Job.external_id.not_in(listed))
+        .values(status=JobStatus.EXPIRED)
+    )
+    await session.commit()
+    return len(listed - known), closed.rowcount  # type: ignore[attr-defined]
+
+
 async def expire_unseen_jobs(session: AsyncSession, now: datetime) -> int:
-    """Beat, daily: JSearch jobs no search returned for 30 days are probably closed."""
+    """Beat, daily: jobs their source has not returned for 30 days are probably closed.
+    Board jobs normally close at once (`store_board`); this covers boards we stopped reading."""
     result = await session.execute(
         update(Job)
         .where(
-            Job.source == JobSource.JSEARCH,
+            Job.source.in_((JobSource.JSEARCH, JobSource.COMPANY_BOARD)),
             Job.status == JobStatus.ACTIVE,
             Job.last_seen_at < now - EXPIRE_AFTER,
         )

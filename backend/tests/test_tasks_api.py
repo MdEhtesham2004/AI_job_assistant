@@ -162,6 +162,7 @@ def test_admin_system_reports_every_service(
         "ai",
         "scheduler",
         "jsearch",
+        "job_boards",
     }
     assert services["scheduler"]["status"] == "disabled"  # Celery off in tests
     assert services["jsearch"]["status"] == "ok"
