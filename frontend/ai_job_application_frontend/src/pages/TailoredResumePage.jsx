@@ -64,6 +64,7 @@ export default function TailoredResumePage() {
             }
           />
           <Warnings warnings={data.tailored.warnings} />
+          <Keywords keywords={data.tailored.keywords} />
           {editing ? (
             <Editor
               key={data.tailored.updated_at}
@@ -99,6 +100,34 @@ function Warnings({ warnings }) {
         ))}
       </ul>
     </div>
+  )
+}
+
+/** Skills the job asks for, before and after tailoring (null until the job has a match score). */
+function Keywords({ keywords }) {
+  if (!keywords) return null
+  const { total, before, after, dropped, missing } = keywords
+  return (
+    <section
+      aria-label="Job keywords"
+      className="mb-6 space-y-1.5 rounded-lg border bg-card p-4 text-sm"
+    >
+      <p className="font-semibold">
+        Job keywords covered: {before} of {total} before, {after} of {total} now
+      </p>
+      {dropped.length > 0 && (
+        <p>
+          <span className="font-medium text-warning">Left out by this version:</span>{' '}
+          {dropped.join(', ')}. Add them back with Edit.
+        </p>
+      )}
+      {missing.length > 0 && (
+        <p className="text-muted-foreground">
+          <span className="font-medium">In neither resume:</span> {missing.join(', ')}. Add one with
+          Edit only if you really have it.
+        </p>
+      )}
+    </section>
   )
 }
 
