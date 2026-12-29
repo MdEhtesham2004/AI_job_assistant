@@ -64,6 +64,7 @@ export default function TailoredResumePage() {
             }
           />
           <Warnings warnings={data.tailored.warnings} />
+          <Restored parts={data.tailored.restored} />
           <Keywords keywords={data.tailored.keywords} />
           {editing ? (
             <Editor
@@ -100,6 +101,24 @@ function Warnings({ warnings }) {
         ))}
       </ul>
     </div>
+  )
+}
+
+/** Parts the AI got wrong twice: removed, or replaced by the original text. */
+function Restored({ parts }) {
+  if (!parts?.length) return null
+  return (
+    <section aria-label="Corrected for you" className="mb-6 rounded-lg border bg-card p-4 text-sm">
+      <p className="font-semibold">Corrected for you</p>
+      <p className="mb-2 text-muted-foreground">
+        The AI added facts that are not in your resume, so we took them out:
+      </p>
+      <ul className="list-disc pl-5">
+        {parts.map((part) => (
+          <li key={part}>{part}</li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

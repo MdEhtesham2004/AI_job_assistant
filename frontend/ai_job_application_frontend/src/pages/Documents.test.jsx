@@ -117,7 +117,7 @@ describe('TailoredResumePage', () => {
     expect(screen.getByText('TypeScript')).toHaveClass('text-primary') // emphasized for the job
   })
 
-  it('shows the job keywords covered, left out and missing', async () => {
+  it('shows the job keywords covered and what was corrected', async () => {
     const keywords = {
       total: 5,
       before: 4,
@@ -125,13 +125,17 @@ describe('TailoredResumePage', () => {
       dropped: ['Tax preparation'],
       missing: ['GraphQL'],
     }
-    mockApi({ 'GET /jobs/j1/documents': docs({ tailored: { ...TAILORED, keywords } }) })
+    const restored = ['Removed the skill “Kubernetes”']
+    mockApi({ 'GET /jobs/j1/documents': docs({ tailored: { ...TAILORED, keywords, restored } }) })
     renderAt('/jobs/j1/tailored', '/jobs/:jobId/tailored', <TailoredResumePage />)
 
     const card = await screen.findByRole('region', { name: 'Job keywords' })
     expect(card).toHaveTextContent('Job keywords covered: 4 of 5 before, 3 of 5 now')
     expect(card).toHaveTextContent('Left out by this version: Tax preparation')
     expect(card).toHaveTextContent('In neither resume: GraphQL')
+    expect(screen.getByRole('region', { name: 'Corrected for you' })).toHaveTextContent(
+      'Removed the skill “Kubernetes”',
+    )
   })
 
   it('edits the tailored resume and shows checker warnings', async () => {
