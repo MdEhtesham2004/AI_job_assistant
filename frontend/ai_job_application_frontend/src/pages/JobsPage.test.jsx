@@ -65,6 +65,31 @@ describe('JobsPage', () => {
     expect(screen.queryByLabelText('Location')).not.toBeInTheDocument()
   })
 
+  it('shows the years a job asks for and filters by them', async () => {
+    const fetchMock = mockApi({
+      'GET /jobs': page([
+        makeJob({ years_min: 3, years_max: 5 }),
+        makeJob({ id: 'j2', title: 'Senior Dev', years_min: 8, years_max: null }),
+        makeJob({ id: 'j3', title: 'Silent Dev' }),
+      ]),
+      'GET /jobs/counts': COUNTS,
+    })
+    renderWithProviders(<JobsPage />)
+
+    expect(await screen.findByText(/Asks 3–5 yrs/)).toBeInTheDocument()
+    expect(screen.getByText(/Asks 8\+ yrs/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Asks \d/)).toHaveLength(2)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    await userEvent.selectOptions(screen.getByLabelText('Experience asked'), '3')
+    await vi.waitFor(() =>
+      expect(
+        fetchMock.mock.calls.filter(([u]) => String(u).includes('/jobs?')).at(-1)[0],
+      ).toContain('max_years=3'),
+    )
+    expect(screen.getByRole('button', { name: 'Filters · 1' })).toBeInTheDocument()
+  })
+
   it('closes the More menu on Escape and on a click outside', async () => {
     mockApi({ 'GET /jobs': page([makeJob()]), 'GET /jobs/counts': COUNTS })
     renderWithProviders(<JobsPage />)

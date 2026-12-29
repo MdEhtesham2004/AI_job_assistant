@@ -6,7 +6,7 @@ import { scoreTone } from '@/features/resumes/score'
 import { formatRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-import { DECISION_LABELS } from '../api'
+import { DECISION_LABELS, yearsAsked } from '../api'
 import { useSetJobState } from '../hooks'
 import { ApplicationTag, ExpiredBadge, JobStateBadge, QualityBadge } from './JobBadges'
 import { MatchScoreAction } from './MatchScore'
@@ -50,6 +50,7 @@ function ScoreCell({ job }) {
 export function JobRow({ job, label, selected, onSelect }) {
   const setState = useSetJobState()
   const change = (state) => setState.mutate({ id: job.id, state })
+  const years = yearsAsked(job)
   const hidden = job.state === 'skipped' || job.state === 'archived'
   const fresh = job.match_score !== null && job.match_score !== undefined && !job.score_stale
 
@@ -84,6 +85,7 @@ export function JobRow({ job, label, selected, onSelect }) {
           {job.company}
           {job.location ? ` · ${job.location}` : ''}
           {job.is_remote ? ' · Remote' : ''}
+          {years ? ` · ${years}` : ''}
           {job.posted_at ? ` · posted ${formatRelative(job.posted_at)}` : ''}
         </p>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">

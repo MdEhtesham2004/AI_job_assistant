@@ -18,6 +18,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { PrepareApplicationCard } from '@/features/applications/components/PrepareApplicationCard'
+import { yearsAsked } from '@/features/jobs/api'
 import { AnalysisPanel } from '@/features/jobs/components/AnalysisPanel'
 import { InterviewPrepCard } from '@/features/hunt/components/InterviewPrepCard'
 import { ScreeningAnswersCard } from '@/features/hunt/components/ScreeningAnswersCard'
@@ -71,6 +72,7 @@ function JobDetail({ job }) {
     job.location,
     job.is_remote && 'Remote',
     job.employment_type,
+    yearsAsked(job),
     salary(job),
     job.posted_at && `Posted ${formatRelative(job.posted_at)}`,
   ].filter(Boolean)

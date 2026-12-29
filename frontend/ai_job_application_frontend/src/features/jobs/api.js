@@ -88,6 +88,13 @@ export const QUALITY_LABELS = {
   missing: 'No description',
 }
 
+/** "Asks 3–5 yrs", from the job description; null when it does not say. */
+export function yearsAsked({ years_min: min, years_max: max }) {
+  if (min === null || min === undefined) return null
+  if (max === null || max === undefined) return `Asks ${min}+ yrs`
+  return `Asks ${min === max ? min : `${min}–${max}`} yrs`
+}
+
 /** Schedules offered in the UI; anything else is shown as its cron text. */
 export const SCHEDULE_PRESETS = [
   { cron: '0 8 * * *', label: 'Every day at 08:00' },
