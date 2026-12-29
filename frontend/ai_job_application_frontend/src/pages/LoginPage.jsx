@@ -51,6 +51,12 @@ export default function LoginPage() {
             registration={register('password')}
             error={errors.password}
           />
+          <Link
+            to="/forgot-password"
+            className="self-end text-sm font-medium text-primary hover:underline"
+          >
+            Forgot password?
+          </Link>
           <Button type="submit" disabled={isSubmitting}>
             {isSubmitting ? 'Signing in…' : 'Sign in'}
           </Button>

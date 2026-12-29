@@ -42,3 +42,12 @@ export const changePasswordSchema = z
     path: ['new_password'],
     message: 'Choose a password different from the current one',
   })
+
+export const forgotPasswordSchema = z.object({ email })
+
+export const resetPasswordSchema = z
+  .object({ new_password: newPassword, confirm_password: z.string() })
+  .refine((values) => values.new_password === values.confirm_password, {
+    path: ['confirm_password'],
+    message: 'Passwords do not match',
+  })

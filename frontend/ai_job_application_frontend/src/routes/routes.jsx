@@ -21,6 +21,7 @@ import AwaitingApprovalPage from '@/pages/AwaitingApprovalPage'
 import ChangePasswordPage from '@/pages/ChangePasswordPage'
 import ContactsPage from '@/pages/ContactsPage'
 import CoverLetterPage from '@/pages/CoverLetterPage'
+import ForgotPasswordPage from '@/pages/ForgotPasswordPage'
 import HomePage from '@/pages/HomePage'
 import JobDetailPage from '@/pages/JobDetailPage'
 import JobSearchPage from '@/pages/JobSearchPage'
@@ -31,6 +32,7 @@ import NotFoundPage from '@/pages/NotFoundPage'
 import OutboxPage from '@/pages/OutboxPage'
 import ProfilePage from '@/pages/ProfilePage'
 import RegisterPage from '@/pages/RegisterPage'
+import ResetPasswordPage from '@/pages/ResetPasswordPage'
 import ResumesPage from '@/pages/ResumesPage'
 import ResumeVersionPage from '@/pages/ResumeVersionPage'
 import RouteErrorPage from '@/pages/RouteErrorPage'
@@ -62,7 +64,13 @@ export const routes = [
         children: [
           { path: 'login', element: <LoginPage /> },
           { path: 'register', element: <RegisterPage /> },
+          { path: 'forgot-password', element: <ForgotPasswordPage /> },
         ],
+      },
+      // For everyone: the emailed link may open in a browser that is still signed in.
+      {
+        element: <AuthLayout />,
+        children: [{ path: 'reset-password', element: <ResetPasswordPage /> }],
       },
       {
         element: (

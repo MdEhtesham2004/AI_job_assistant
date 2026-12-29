@@ -9,6 +9,7 @@ const LABELS = {
   scheduler: 'Scheduler (saved searches)',
   jsearch: 'Job search (JSearch)',
   job_boards: 'Company job boards',
+  mail: 'Email (password resets)',
 }
 
 export const SERVICE_ORDER = Object.keys(LABELS)
@@ -25,6 +26,14 @@ export function describeCheck(key, check) {
 
   if (check?.status === 'disabled') {
     return { name, status: 'checking', statusLabel: 'disabled', detail: 'Turned off in settings' }
+  }
+  if (check?.status === 'not_configured' && key === 'mail') {
+    return {
+      name,
+      status: 'degraded',
+      statusLabel: 'not configured',
+      detail: 'Set SMTP_HOST and the sender — people cannot reset a forgotten password',
+    }
   }
   if (check?.status === 'not_configured') {
     return { name, status: 'degraded', statusLabel: 'not configured', detail: 'No API key set' }
@@ -113,6 +122,13 @@ export function describeCheck(key, check) {
         ),
       }
     }
+    case 'mail':
+      return {
+        name,
+        status: 'healthy',
+        statusLabel: 'configured',
+        detail: join(details.host, details.sender),
+      }
     case 'scheduler':
       return {
         name,
