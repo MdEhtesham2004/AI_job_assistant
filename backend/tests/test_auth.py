@@ -1,5 +1,3 @@
-import asyncio
-
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -7,7 +5,6 @@ from fastapi.testclient import TestClient
 from app.api.deps import ApprovedUser
 from app.core.config import Settings
 from app.core.security import create_access_token, hash_token
-from app.services.auth import AuthService, ClientInfo
 from tests.helpers import PASSWORD, bearer, db, login, register, set_status
 
 NEW_PASSWORD = "another-strong-passphrase"
@@ -165,7 +162,7 @@ def test_me_requires_a_token(client: TestClient) -> None:
 
 def test_me_rejects_invalid_and_expired_tokens(client: TestClient, settings: Settings) -> None:
     user_id = register(client).json()["user"]["id"]
-    expired, _ = create_access_token(user_id, settings.secret_key, minutes=-1)  # type: ignore[arg-type]
+    expired, _ = create_access_token(user_id, "x", settings.secret_key, minutes=-1)  # type: ignore[arg-type]
 
     invalid = client.get("/api/v1/users/me", headers=bearer("not-a-token"))
     old = client.get("/api/v1/users/me", headers=bearer(expired))
@@ -177,7 +174,7 @@ def test_me_rejects_invalid_and_expired_tokens(client: TestClient, settings: Set
 
 def test_token_signed_with_another_key_is_rejected(client: TestClient) -> None:
     user_id = register(client).json()["user"]["id"]
-    forged, _ = create_access_token(user_id, "x" * 40, minutes=5)  # type: ignore[arg-type]
+    forged, _ = create_access_token(user_id, "x", "x" * 40, minutes=5)  # type: ignore[arg-type]
 
     response = client.get("/api/v1/users/me", headers=bearer(forged))
 
@@ -326,7 +323,7 @@ def test_change_password_requires_the_current_password(client: TestClient) -> No
 def test_change_password_signs_out_other_devices(app: FastAPI) -> None:
     with TestClient(app) as laptop, TestClient(app) as phone:
         token = register(laptop).json()["access_token"]
-        login(phone)
+        phone_token = login(phone).json()["access_token"]
 
         response = laptop.post(
             "/api/v1/auth/change-password",
@@ -335,61 +332,11 @@ def test_change_password_signs_out_other_devices(app: FastAPI) -> None:
         )
 
         assert response.status_code == 200
+        assert laptop.get("/api/v1/users/me", headers=bearer(phone_token)).status_code == 401
         assert phone.post("/api/v1/auth/refresh").status_code == 401  # other device signed out
         assert laptop.post("/api/v1/auth/refresh").status_code == 200  # this device keeps going
         assert login(laptop, password=PASSWORD).status_code == 401
         assert login(laptop, password=NEW_PASSWORD).status_code == 200
-
-
-# ---------- password reset ----------
-
-
-def test_forgot_password_answers_the_same_for_unknown_emails(client: TestClient) -> None:
-    register(client)
-
-    known = client.post("/api/v1/auth/forgot-password", json={"email": "new@example.com"})
-    unknown = client.post("/api/v1/auth/forgot-password", json={"email": "nobody@example.com"})
-
-    assert known.status_code == unknown.status_code == 202
-    assert known.json() == unknown.json()
-
-
-async def _reset_token(settings: Settings, email: str) -> str:
-    from app.db.session import create_engine, create_session_factory
-
-    engine = create_engine(settings)
-    async with create_session_factory(engine)() as session:
-        token = await AuthService(session, settings).request_password_reset(email, ClientInfo())
-    await engine.dispose()
-    assert token
-    return token
-
-
-def test_reset_password_works_once(client: TestClient, settings: Settings) -> None:
-    register(client)
-    token = asyncio.run(_reset_token(settings, "new@example.com"))
-
-    first = client.post(
-        "/api/v1/auth/reset-password", json={"token": token, "new_password": NEW_PASSWORD}
-    )
-    second = client.post(
-        "/api/v1/auth/reset-password", json={"token": token, "new_password": "third-password-xyz"}
-    )
-
-    assert first.status_code == 200
-    assert second.status_code == 422
-    assert second.json()["error"]["code"] == "INVALID_RESET_TOKEN"
-    assert login(client, password=NEW_PASSWORD).status_code == 200
-
-
-def test_reset_password_rejects_garbage_tokens(client: TestClient) -> None:
-    response = client.post(
-        "/api/v1/auth/reset-password",
-        json={"token": "garbage-token-value", "new_password": NEW_PASSWORD},
-    )
-
-    assert response.status_code == 422
-    assert response.json()["error"]["code"] == "INVALID_RESET_TOKEN"
 
 
 # ---------- audit ----------
@@ -413,6 +360,7 @@ def test_auth_events_are_audited(client: TestClient, migrated_database: str) -> 
 def test_access_token_lifetime_matches_settings(settings: Settings) -> None:
     _, expires_in = create_access_token(
         "00000000-0000-0000-0000-000000000000",  # type: ignore[arg-type]
+        "password-hash",
         settings.secret_key,
         settings.access_token_minutes,
     )

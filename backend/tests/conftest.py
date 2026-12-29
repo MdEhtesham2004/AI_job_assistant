@@ -57,6 +57,11 @@ def settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
         jsearch_base_url="https://jsearch.test",
         # Voice services: never the real keys from backend/.env (tests set their own).
         realtime_api_key="",
+        # Platform mail: configured, but the server does not exist (tests use FakeMailer).
+        smtp_host="smtp.test",
+        smtp_username="",
+        smtp_password="",
+        mail_from="no-reply@example.com",
         gemini_api_key="",
         # Phase 25: catalog-first search is off unless a test turns it on (tests count calls).
         job_catalog_min_results=0,

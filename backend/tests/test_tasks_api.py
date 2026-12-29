@@ -162,9 +162,11 @@ def test_admin_system_reports_every_service(
         "ai",
         "scheduler",
         "jsearch",
+        "mail",
     }
     assert services["scheduler"]["status"] == "disabled"  # Celery off in tests
     assert services["jsearch"]["status"] == "ok"
+    assert services["mail"]["details"]["sender"] == "no-reply@example.com"
     assert services["database"]["status"] == "ok"
     assert services["redis"]["status"] == "ok"
     assert services["storage"]["status"] == "ok"

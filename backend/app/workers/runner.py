@@ -25,6 +25,7 @@ from app.integrations.ai import AiClient
 from app.integrations.apify import ApifyPostSource, PostSource
 from app.integrations.gotenberg import GotenbergClient
 from app.integrations.jsearch import JSearchSource
+from app.integrations.mail import Mailer, create_mailer
 from app.integrations.mail_dns import DnsDomainChecker, DomainChecker
 from app.integrations.storage import Storage, create_storage
 from app.models.enums import NotificationSeverity, TaskStatus
@@ -55,6 +56,7 @@ class Services:
     job_source: JobSource | None = None  # None → JSearch
     post_source: PostSource | None = None  # None → Apify (LinkedIn hiring posts)
     domain_checker: DomainChecker | None = None  # None → DNS MX lookup
+    mailer: Mailer | None = None  # None → SMTP (platform mail)
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "Services":
@@ -78,6 +80,10 @@ class Services:
     @property
     def domains(self) -> DomainChecker:
         return self.domain_checker or DnsDomainChecker()
+
+    @property
+    def mail(self) -> Mailer:
+        return self.mailer or create_mailer(self.settings)
 
 
 @dataclass
