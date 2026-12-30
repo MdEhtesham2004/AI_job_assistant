@@ -269,6 +269,12 @@ class JobService:
     async def counts(self) -> dict[str, int]:
         return await self.user_jobs.state_counts()
 
+    async def keyword_groups(
+        self, filters: JobFilters
+    ) -> tuple[Sequence[tuple[str, int]], int, int]:
+        version_id = await self._active_version_id()
+        return await self.user_jobs.keyword_groups(replace(filters, active_version_id=version_id))
+
     async def _visible(self, job_id: uuid.UUID) -> Job:
         job = await self.jobs.visible(job_id, self.user_id)
         if job is None:
