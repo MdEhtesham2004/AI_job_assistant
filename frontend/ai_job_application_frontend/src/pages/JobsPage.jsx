@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { COST_PER_SCORE_USD, viewFilters } from '@/features/jobs/api'
 import { AddJobDialog } from '@/features/jobs/components/AddJobDialog'
+import { KeywordGroups } from '@/features/jobs/components/KeywordGroups'
 import { ScoringBar } from '@/features/jobs/components/ScoringBar'
 import { JobRow } from '@/features/jobs/components/JobRow'
 import {
@@ -26,6 +27,7 @@ import {
   useAnalyzeBatch,
   useExportJobs,
   useJobCounts,
+  useJobKeywords,
   useJobs,
   useSetJobsState,
 } from '@/features/jobs/hooks'
@@ -90,12 +92,15 @@ export default function JobsPage() {
     remote_only: params.get('remote') === '1',
     min_score: params.get('min') ?? '',
     max_years: params.get('years') ?? '',
+    keyword: params.get('keyword') ?? '',
     sort: params.get('sort') ?? 'posted',
     page: Math.max(1, Number.parseInt(params.get('page') ?? '', 10) || 1),
     page_size: PAGE_SIZE,
   }
   const jobs = useJobs(filters)
   const view = viewFilters(filters)
+  // The numbers do not depend on the chosen group or the order.
+  const keywords = useJobKeywords({ ...view, keyword: '', sort: '' }).data
   const exporter = useExportJobs()
   const [moreOpen, setMoreOpen] = useState(false)
   const moreRef = useRef(null)
@@ -243,6 +248,12 @@ export default function JobsPage() {
           </button>
         ))}
       </div>
+
+      <KeywordGroups
+        data={keywords}
+        value={filters.keyword}
+        onChange={(keyword) => update({ keyword })}
+      />
 
       <form onSubmit={onSearch} className="mb-4" key={`${filters.q}|${filters.location}`}>
         <div className="flex flex-wrap gap-2">

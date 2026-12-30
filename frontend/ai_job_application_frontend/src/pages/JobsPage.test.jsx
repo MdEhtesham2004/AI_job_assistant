@@ -65,6 +65,46 @@ describe('JobsPage', () => {
     expect(screen.queryByLabelText('Location')).not.toBeInTheDocument()
   })
 
+  it('separates the jobs by search keyword', async () => {
+    const fetchMock = mockApi({
+      'GET /jobs': page([makeJob()]),
+      'GET /jobs/counts': COUNTS,
+      'GET /jobs/keywords': {
+        groups: ['React Native', 'Python', 'Java', 'Go', 'Rust', 'Data Analyst'].map(
+          (keyword, i) => ({ keyword, count: 20 - i }),
+        ),
+        other: 4,
+        total: 63,
+      },
+    })
+    renderWithProviders(<JobsPage />, { route: '/jobs?page=2' })
+    const listCall = () =>
+      String(fetchMock.mock.calls.filter(([u]) => String(u).includes('/jobs?')).at(-1)[0])
+
+    const all = await screen.findByRole('button', { name: 'All searches 63' })
+    expect(all).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('button', { name: 'Data Analyst 15' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'React Native 20' }))
+    await vi.waitFor(() => expect(listCall()).toContain('keyword=React+Native'))
+    expect(listCall()).toContain('page=1&') // a new group starts at its first page
+
+    // A small group is under "More searches"; once chosen it gets its own button.
+    await userEvent.click(screen.getByRole('button', { name: 'More searches (1)' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Data Analyst 15' }))
+    await vi.waitFor(() => expect(listCall()).toContain('keyword=Data+Analyst'))
+    expect(screen.getByRole('button', { name: 'Data Analyst 15' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(screen.queryByRole('button', { name: /More searches/ })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Other 4' }))
+    await vi.waitFor(() => expect(listCall()).toContain('keyword=-'))
+    await userEvent.click(screen.getByRole('button', { name: 'All searches 63' }))
+    await vi.waitFor(() => expect(listCall()).not.toContain('keyword='))
+  })
+
   it('shows the years a job asks for and filters by them', async () => {
     const fetchMock = mockApi({
       'GET /jobs': page([
