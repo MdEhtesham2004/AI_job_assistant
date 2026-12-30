@@ -1,6 +1,6 @@
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -26,6 +26,10 @@ from app.repositories.base import BaseRepository, OwnedRepository
 OPEN_STATES = (UserJobState.NEW, UserJobState.SAVED, UserJobState.ANALYZED)
 # The "Hidden" list: skipped jobs and older archived ones (Phase 22 merged the two).
 HIDDEN_STATES = (UserJobState.SKIPPED, UserJobState.ARCHIVED)
+# `JobFilters.keyword` for jobs no search found. Real keywords have 2+ characters.
+NO_SEARCH = "-"
+SEARCH_TEXT = func.btrim(JobSearchRun.query["keywords"].astext)
+SEARCH_KEY = func.lower(SEARCH_TEXT)
 
 
 class JobRepository(BaseRepository[Job]):
@@ -199,6 +203,7 @@ class JobFilters:
     active_version_id: uuid.UUID | None = None
     # Phase 9 batch scoring: only jobs without a score for the active resume.
     unscored_only: bool = False
+    keyword: str | None = None  # found by a search with these keywords, or NO_SEARCH
 
 
 class UserJobRepository(OwnedRepository[UserJob]):
@@ -227,6 +232,17 @@ class UserJobRepository(OwnedRepository[UserJob]):
             .returning(UserJob.id)
         )
         return created is not None
+
+    def _found_by_search(self, *conditions: ColumnElement[bool]) -> ColumnElement[bool]:
+        return exists(
+            select(JobSearchResult.job_id)
+            .join(JobSearchRun, JobSearchRun.id == JobSearchResult.search_run_id)
+            .where(
+                JobSearchRun.user_id == self.owner_id,
+                JobSearchResult.job_id == Job.id,
+                *conditions,
+            )
+        )
 
     def _filtered(self, filters: JobFilters) -> Select[UserJob, Job]:
         query = (
@@ -271,7 +287,34 @@ class UserJobRepository(OwnedRepository[UserJob]):
             )
         if filters.remote_only:
             query = query.where(Job.is_remote.is_(True))
+        if filters.keyword == NO_SEARCH:
+            query = query.where(~self._found_by_search())
+        elif filters.keyword:
+            wanted = func.lower(filters.keyword.strip())
+            query = query.where(self._found_by_search(wanted == SEARCH_KEY))
         return query
+
+    async def keyword_groups(
+        self, filters: JobFilters
+    ) -> tuple[Sequence[tuple[str, int]], int, int]:
+        """(keywords, jobs) biggest first, then jobs no search found, then all jobs of the view.
+        A job found by two searches counts in both groups."""
+        view = self._filtered(replace(filters, keyword=None)).subquery()
+        jobs = func.count(view.c.job_id.distinct())
+        rows = await self.session.execute(
+            select(func.max(SEARCH_TEXT), jobs)
+            .select_from(view)
+            .join(JobSearchResult, JobSearchResult.job_id == view.c.job_id)
+            .join(JobSearchRun, JobSearchRun.id == JobSearchResult.search_run_id)
+            .where(JobSearchRun.user_id == self.owner_id)
+            .group_by(SEARCH_KEY)
+            .order_by(jobs.desc(), SEARCH_KEY)
+        )
+        groups = [(keyword, count) for keyword, count in rows.all()]
+        other = self._filtered(replace(filters, keyword=NO_SEARCH)).subquery()
+        other_count = await self.session.scalar(select(func.count()).select_from(other)) or 0
+        total = await self.session.scalar(select(func.count()).select_from(view)) or 0
+        return groups, other_count, total
 
     async def page(
         self, filters: JobFilters, *, limit: int, offset: int

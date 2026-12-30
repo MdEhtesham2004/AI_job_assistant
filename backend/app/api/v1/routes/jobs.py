@@ -24,6 +24,8 @@ from app.schemas.jobs import (
     JobSearchStarted,
     JobSummary,
     JobUpdate,
+    KeywordGroup,
+    KeywordGroups,
     ScanTextRequest,
     ScanTextStarted,
     SearchResultJob,
@@ -183,6 +185,9 @@ def job_filters(
     min_score: Annotated[int | None, Query(ge=0, le=100)] = None,
     max_years: Annotated[int | None, Query(ge=0, le=50)] = None,
     sort: Literal["posted", "found", "company", "score"] = "posted",
+    keyword: Annotated[
+        str | None, Query(max_length=200, description='Search keywords, or "-" for no search')
+    ] = None,
 ) -> JobFilters:
     """Shared by the list, the CSV export and batch scoring: the same view everywhere."""
     return JobFilters(
@@ -195,6 +200,7 @@ def job_filters(
         min_score=min_score,
         max_years=max_years,
         sort=sort,
+        keyword=keyword,
     )
 
 
@@ -212,6 +218,22 @@ async def list_jobs(
 ) -> Page[JobSummary]:
     views, total = await service(request, db, user).list(filters, page=page, page_size=page_size)
     return Page(items=[to_summary(v) for v in views], total=total, page=page, page_size=page_size)
+
+
+@router.get(
+    "/keywords",
+    response_model=KeywordGroups,
+    summary="Your jobs grouped by search keywords (same filters as the list)",
+)
+async def keyword_groups(
+    request: Request, db: DbSession, user: ApprovedUser, filters: Filters
+) -> KeywordGroups:
+    groups, other, total = await service(request, db, user).keyword_groups(filters)
+    return KeywordGroups(
+        groups=[KeywordGroup(keyword=keyword, count=count) for keyword, count in groups],
+        other=other,
+        total=total,
+    )
 
 
 @router.get(

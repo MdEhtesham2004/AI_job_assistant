@@ -175,6 +175,17 @@ class JobCounts(BaseModel):
     archived: int
 
 
+class KeywordGroup(BaseModel):
+    keyword: str
+    count: int
+
+
+class KeywordGroups(BaseModel):
+    groups: list[KeywordGroup]
+    other: int  # added by hand, imported or from LinkedIn
+    total: int
+
+
 class SearchRunRead(BaseModel):
     model_config = {"from_attributes": True}
 

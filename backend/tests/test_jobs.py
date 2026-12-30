@@ -262,6 +262,50 @@ def test_filters_and_sorting(
     assert (page["total"], len(page["items"])) == (2, 1)
 
 
+def test_jobs_are_grouped_by_search_keywords(
+    app: FastAPI, client: TestClient, migrated_database: str, settings: Settings, tmp_path: Path
+) -> None:
+    _, user = make_user(client, migrated_database, "a@example.com")
+    _, stranger = make_user(client, migrated_database, "b@example.com")
+
+    def search(headers: dict[str, str], keywords: str, city: str, *numbers: int) -> dict:
+        jobs = [make_job(n, company=f"C{n}") for n in numbers]
+        source = FakeJobSource(jobs)
+        body = {"keywords": keywords, "location": city, "fresh": True}
+        return _search_and_run(app, client, settings, tmp_path, headers, source, **body)
+
+    run = search(user, "React Native", "Pune", 1, 2)
+    search(user, " react  native ", "Delhi", 2, 3)  # the same group
+    search(user, "Python", "Pune", 3)  # job 3 is in both groups
+    search(stranger, "Secret Search", "Pune", 1)
+    search(user, "Gone", "Pune", 4)
+    db(migrated_database, "DELETE FROM job_search_runs WHERE query->>'keywords' = 'Gone'")
+
+    def groups(query: str = "") -> tuple[dict[str, int], int, int]:
+        body = client.get(f"{API}/keywords?{query}", headers=user).json()
+        found = {g["keyword"].lower(): g["count"] for g in body["groups"]}
+        return found, body["other"], body["total"]
+
+    def companies(query: str) -> list[str]:
+        body = client.get(f"{API}?sort=company&{query}", headers=user).json()
+        return [job["company"] for job in body["items"]]
+
+    assert groups() == ({"react native": 3, "python": 1}, 1, 4)
+    assert companies("keyword=REACT native") == ["C1", "C2", "C3"]
+    assert companies("keyword=python") == ["C3"]
+    assert companies("keyword=-") == ["C4"]
+    assert companies("keyword=secret search") == []  # another user's search
+    export = client.get(f"{API}/export.csv?keyword=python", headers=user).content.decode()
+    assert "C3" in export and "C1" not in export
+
+    # The numbers follow the tab and the filters, not the chosen group.
+    ids = {job["company"]: job["id"] for job in run["jobs"]}
+    client.patch(f"{API}/{ids['C1']}", json={"state": "skipped"}, headers=user)
+    assert groups("keyword=python") == ({"react native": 2, "python": 1}, 1, 3)
+    assert groups("state=skipped") == ({"react native": 1}, 0, 1)
+    assert groups("q=C3") == ({"react native": 1, "python": 1}, 0, 1)
+
+
 def test_experience_filter_keeps_jobs_that_do_not_say(
     app: FastAPI, client: TestClient, migrated_database: str, settings: Settings, tmp_path: Path
 ) -> None:
