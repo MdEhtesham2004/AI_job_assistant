@@ -23,6 +23,8 @@ export const queryKeys = {
     lists: () => ['jobs', 'list'],
     list: (filters) => ['jobs', 'list', filters],
     counts: () => ['jobs', 'counts'],
+    // Under 'counts', so whatever refreshes the tab numbers refreshes these too.
+    keywords: (filters) => ['jobs', 'counts', 'keywords', filters],
     detail: (id) => ['jobs', 'detail', id],
     searches: () => ['jobs', 'searches'],
     // Not under 'searches': refreshing the recent list must not refetch every run (loop).

@@ -25,6 +25,14 @@ export function useJobCounts() {
   return useQuery({ queryKey: queryKeys.jobs.counts(), queryFn: jobsApi.counts })
 }
 
+export function useJobKeywords(filters) {
+  return useQuery({
+    queryKey: queryKeys.jobs.keywords(filters),
+    queryFn: () => jobsApi.keywords(filters),
+    placeholderData: keepPreviousData,
+  })
+}
+
 export function useJob(id) {
   return useQuery({
     queryKey: queryKeys.jobs.detail(id),

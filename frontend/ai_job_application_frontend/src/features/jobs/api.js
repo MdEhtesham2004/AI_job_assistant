@@ -18,6 +18,7 @@ export const jobsApi = {
   exportCsv: (filters) => api.download(`/jobs/export.csv?${toQuery(filters)}`, 'jobs.csv'),
   suggestedRoles: () => api.get('/jobs/suggested-roles'),
   counts: () => api.get('/jobs/counts'),
+  keywords: (filters) => api.get(`/jobs/keywords?${toQuery(filters)}`),
   list: (filters) => api.get(`/jobs?${toQuery(filters)}`),
   get: (id) => api.get(`/jobs/${id}`),
   update: (id, changes) => api.patch(`/jobs/${id}`, changes),
@@ -35,6 +36,9 @@ export const jobsApi = {
   editTailored: (versionId, parsed) => api.put(`/resumes/versions/${versionId}/content`, parsed),
   editCoverLetter: (letterId, changes) => api.patch(`/cover-letters/${letterId}`, changes),
 }
+
+/** The `keyword` filter for jobs no search found (added, imported, LinkedIn). */
+export const NO_SEARCH = '-'
 
 export const DECISION_LABELS = {
   use_master: 'Apply with your resume',
